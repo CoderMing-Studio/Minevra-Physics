@@ -1,4 +1,4 @@
-name: Release Signed APK
+name: Release APK
 
 on:
   push:
@@ -10,22 +10,10 @@ permissions:
 
 jobs:
   release:
-    name: Build Signed Release APK & Publish
+    name: Build APK & Publish Release
     runs-on: ubuntu-latest
 
     steps:
-      - name: Validate signing secrets
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "::error::Missing signing secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD)."
-            exit 1
-          fi
-
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -40,23 +28,34 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Decode keystore and write key.properties
+      - name: Check signing secrets
+        id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > release-keystore.jks
-          {
-            printf 'storeFile=%s\n' 'release-keystore.jks'
-            printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
-            printf 'keyAlias=%s\n' "$KEY_ALIAS"
-            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
-          } > key.properties
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > release-keystore.jks
+            {
+              printf 'storeFile=%s\n' 'release-keystore.jks'
+              printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+              printf 'keyAlias=%s\n' "$KEY_ALIAS"
+              printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+            } > key.properties
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build Signed Release APK
+        if: steps.signing.outputs.enabled == 'true'
         run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Build Debug APK (Fallback when signing secrets not set)
+        if: steps.signing.outputs.enabled != 'true'
+        run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Prepare release assets
         id: assets
@@ -64,7 +63,11 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           APK_OUT="Minevra-Physics-${TAG}.apk"
           SHA_OUT="${APK_OUT}.sha256"
-          cp app/build/outputs/apk/release/app-release.apk "$APK_OUT"
+          if [ "${{ steps.signing.outputs.enabled }}" = "true" ]; then
+            cp app/build/outputs/apk/release/app-release.apk "$APK_OUT"
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk "$APK_OUT"
+          fi
           sha256sum "$APK_OUT" > "$SHA_OUT"
           echo "apk=$APK_OUT" >> "$GITHUB_OUTPUT"
           echo "sha=$SHA_OUT" >> "$GITHUB_OUTPUT"

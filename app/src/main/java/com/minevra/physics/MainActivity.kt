@@ -13,6 +13,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
+import com.minevra.physics.data.AppUpdateInfo
+import com.minevra.physics.data.UpdateChecker
 import com.minevra.physics.model.AccentChoice
 import com.minevra.physics.model.AppLang
 import com.minevra.physics.model.ExperimentMeta
@@ -21,6 +23,7 @@ import com.minevra.physics.ui.CatalogScreen
 import com.minevra.physics.ui.ExperimentScreen
 import com.minevra.physics.ui.MinevraPhysicsTheme
 import com.minevra.physics.ui.SettingsSheet
+import com.minevra.physics.ui.UpdateAvailableDialog
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,6 +50,7 @@ class MainActivity : ComponentActivity() {
             }
             var activeExperiment by remember { mutableStateOf<ExperimentMeta?>(null) }
             var settingsOpen by remember { mutableStateOf(false) }
+            var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
 
             val isDark = when (themeMode) {
                 ThemeMode.DARK -> true
@@ -59,6 +63,11 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightStatusBars = !isDark
                     isAppearanceLightNavigationBars = !isDark
                 }
+            }
+
+            // Quietly check GitHub Releases for a newer version on app startup
+            LaunchedEffect(Unit) {
+                updateInfo = UpdateChecker.checkLatestRelease()
             }
 
             BackHandler(enabled = activeExperiment != null) {
@@ -110,7 +119,17 @@ class MainActivity : ComponentActivity() {
                             lang = it
                             prefs.edit().putString("lang", it.code).apply()
                         },
+                        onUpdateFound = { updateInfo = it },
                         onDismiss = { settingsOpen = false }
+                    )
+                }
+
+                val pendingUpdate = updateInfo
+                if (pendingUpdate != null) {
+                    UpdateAvailableDialog(
+                        updateInfo = pendingUpdate,
+                        lang = lang,
+                        onDismiss = { updateInfo = null }
                     )
                 }
             }

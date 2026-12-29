@@ -15,9 +15,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,9 +31,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.minevra.physics.data.AppUpdateInfo
+import com.minevra.physics.data.UpdateChecker
 import com.minevra.physics.model.AccentChoice
 import com.minevra.physics.model.AppLang
 import com.minevra.physics.model.ThemeMode
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,9 +47,13 @@ fun SettingsSheet(
     onThemeChange: (ThemeMode) -> Unit,
     onAccentChange: (AccentChoice) -> Unit,
     onLangChange: (AppLang) -> Unit,
+    onUpdateFound: (AppUpdateInfo) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalAppColors.current
+    val scope = rememberCoroutineScope()
+    var checkState by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -113,6 +126,60 @@ fun SettingsSheet(
                 }
             }
 
+            HorizontalDivider(color = colors.border, thickness = 1.dp)
+
+            // App Update check
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Minevra Physics v${UpdateChecker.CURRENT_VERSION}",
+                        color = colors.text,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    if (checkState != null) {
+                        Text(
+                            text = checkState ?: "",
+                            color = colors.textMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(colors.accentSubtle)
+                        .border(1.dp, colors.accent, RoundedCornerShape(9.dp))
+                        .clickable(enabled = !checking) {
+                            checking = true
+                            checkState = if (lang == AppLang.TR) "Kontrol ediliyor..." else "Checking..."
+                            scope.launch {
+                                val info = UpdateChecker.checkLatestRelease()
+                                checking = false
+                                if (info != null) {
+                                    checkState = null
+                                    onDismiss()
+                                    onUpdateFound(info)
+                                } else {
+                                    checkState = if (lang == AppLang.TR) "Uygulama güncel" else "Up to date"
+                                }
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = if (lang == AppLang.TR) "Güncelleme Kontrol" else "Check Updates",
+                        color = colors.accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
             Spacer(Modifier.height(4.dp))
         }
     }
@@ -137,9 +204,9 @@ private fun OptionChip(
     val colors = LocalAppColors.current
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(9.dp))
             .background(if (selected) colors.accentSubtle else colors.surfaceElevated)
-            .border(1.dp, if (selected) colors.accent else colors.border, RoundedCornerShape(8.dp))
+            .border(1.dp, if (selected) colors.accent else colors.border, RoundedCornerShape(9.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center
@@ -164,9 +231,9 @@ private fun AccentOptionChip(
     val colors = LocalAppColors.current
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(9.dp))
             .background(if (selected) colors.accentSubtle else colors.surfaceElevated)
-            .border(1.dp, if (selected) colors.accent else colors.border, RoundedCornerShape(8.dp))
+            .border(1.dp, if (selected) colors.accent else colors.border, RoundedCornerShape(9.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp, horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center,
