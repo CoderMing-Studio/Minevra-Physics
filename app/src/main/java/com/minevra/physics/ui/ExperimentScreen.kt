@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,8 +29,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -101,9 +98,9 @@ private fun <S> ExperimentScreenBody(
     var running by remember(meta.id) { mutableStateOf(spec.autoStart) }
     var speed by remember(meta.id) { mutableDoubleStateOf(1.0) }
     var frameTick by remember(meta.id) { mutableIntStateOf(0) }
-    var activeTab by remember(meta.id) { mutableIntStateOf(0) } // 0=Controls, 1=Graphs, 2=Theory
+    var activeTab by remember(meta.id) { mutableIntStateOf(0) }
 
-    // 60 FPS simulation loop
+    // 60/120 FPS simulation loop
     LaunchedEffect(meta.id, running) {
         if (!running) return@LaunchedEffect
         var lastNanos = 0L
@@ -131,17 +128,19 @@ private fun <S> ExperimentScreenBody(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Minimal top bar
+        // Modern clean top bar with tonal rounded buttons
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, tint = colors.text)
-            }
+            TonalIconButton(
+                icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                active = false,
+                onClick = onBack
+            )
             Text(
                 text = meta.title(lang),
                 color = colors.text,
@@ -151,27 +150,27 @@ private fun <S> ExperimentScreenBody(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = { running = !running }) {
-                Icon(
-                    imageVector = if (running) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                    contentDescription = null,
-                    tint = colors.accent
-                )
-            }
-            IconButton(onClick = {
-                simState = spec.initState(params)
-                frameTick++
-            }) {
-                Icon(Icons.Outlined.Refresh, contentDescription = null, tint = colors.textMuted)
-            }
-            IconButton(onClick = onToggleFavorite) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Outlined.StarBorder,
-                    contentDescription = null,
-                    tint = if (isFavorite) colors.accent else colors.textMuted
-                )
-            }
+            TonalIconButton(
+                icon = if (running) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                active = running,
+                onClick = { running = !running }
+            )
+            TonalIconButton(
+                icon = Icons.Outlined.Refresh,
+                active = false,
+                onClick = {
+                    simState = spec.initState(params)
+                    frameTick++
+                }
+            )
+            TonalIconButton(
+                icon = if (isFavorite) Icons.Rounded.Star else Icons.Outlined.StarBorder,
+                active = isFavorite,
+                onClick = onToggleFavorite
+            )
         }
+
+        HorizontalDivider(color = colors.border, thickness = 1.dp)
 
         // Simulation canvas
         Box(
@@ -214,22 +213,24 @@ private fun <S> ExperimentScreenBody(
                     }
             ) {
                 @Suppress("UNUSED_EXPRESSION")
-                frameTick // observe frameTick for redraw
+                frameTick
+                @Suppress("UNUSED_EXPRESSION")
+                params
                 spec.render(this, size.width, size.height, simState, params, pal)
             }
         }
 
         HorizontalDivider(color = colors.border, thickness = 1.dp)
 
-        // Compact single-row readouts strip
+        // Compact single-row readouts strip with tofu-free math labels
         if (readouts.isNotEmpty()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(colors.surface)
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp)
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 readouts.forEach { item ->
                     val valColor = when (item.accent) {
@@ -240,21 +241,24 @@ private fun <S> ExperimentScreenBody(
                         else -> colors.text
                     }
                     Column {
-                        Text(text = item.label, color = colors.textMuted, fontSize = 10.sp)
+                        Text(
+                            text = formatMath(item.label, 11.sp),
+                            color = colors.textMuted,
+                            fontSize = 11.sp
+                        )
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                text = item.value,
+                                text = formatMath(item.value, 13.sp),
                                 color = valColor,
                                 fontSize = 13.sp,
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = FontFamily.SansSerif,
                                 fontWeight = FontWeight.SemiBold
                             )
                             if (item.unit.isNotEmpty()) {
                                 Text(
-                                    text = " ${item.unit}",
+                                    text = formatMath(" ${item.unit}", 11.sp),
                                     color = colors.textMuted,
-                                    fontSize = 10.sp,
-                                    fontFamily = FontFamily.Monospace
+                                    fontSize = 11.sp
                                 )
                             }
                         }
@@ -264,7 +268,7 @@ private fun <S> ExperimentScreenBody(
             HorizontalDivider(color = colors.border, thickness = 1.dp)
         }
 
-        // Clean 3-tab selector
+        // Modern segmented control for Controls / Graphs / Theory (no glow)
         val tabLabels = if (lang == AppLang.TR) {
             listOf("Kontroller", "Grafik", "Teori")
         } else {
@@ -273,26 +277,33 @@ private fun <S> ExperimentScreenBody(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(colors.bg)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.border, RoundedCornerShape(11.dp))
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             tabLabels.forEachIndexed { idx, label ->
                 val selected = activeTab == idx
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(if (selected) colors.accentSubtle else colors.surface)
-                        .border(1.dp, if (selected) colors.accent else colors.border, RoundedCornerShape(7.dp))
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) colors.surfaceElevated else colors.surface)
+                        .border(
+                            width = 1.dp,
+                            color = if (selected) colors.accent else colors.surface,
+                            shape = RoundedCornerShape(8.dp)
+                        )
                         .clickable { activeTab = idx }
-                        .padding(vertical = 7.dp),
+                        .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
                         fontSize = 12.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (selected) colors.accent else colors.textMuted
                     )
                 }
@@ -305,37 +316,44 @@ private fun <S> ExperimentScreenBody(
                 .fillMaxWidth()
                 .weight(0.95f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (activeTab) {
                 0 -> {
-                    // Speed selector
+                    // Speed segmented pill
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (lang == AppLang.TR) "Hız" else "Speed",
+                            text = if (lang == AppLang.TR) "Simülasyon Hızı" else "Speed",
                             color = colors.textMuted,
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(colors.surface)
+                                .border(1.dp, colors.border, RoundedCornerShape(9.dp))
+                                .padding(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             listOf(0.5, 1.0, 2.0).forEach { sp ->
                                 val active = speed == sp
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(RoundedCornerShape(7.dp))
                                         .background(if (active) colors.accentSubtle else colors.surface)
-                                        .border(1.dp, if (active) colors.accent else colors.border, RoundedCornerShape(6.dp))
                                         .clickable { speed = sp }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .padding(horizontal = 11.dp, vertical = 5.dp)
                                 ) {
                                     Text(
                                         text = "${if (sp == 1.0) "1" else if (sp == 2.0) "2" else "0.5"}x",
                                         fontSize = 11.sp,
-                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                         color = if (active) colors.accent else colors.textMuted
                                     )
                                 }
@@ -352,13 +370,20 @@ private fun <S> ExperimentScreenBody(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text(ctrl.label, color = colors.text, fontSize = 13.sp)
+                                        Text(
+                                            text = formatMath(ctrl.label, 13.sp),
+                                            color = colors.text,
+                                            fontSize = 13.sp
+                                        )
                                         val dec = if (ctrl.step >= 1.0) 0 else if (ctrl.step >= 0.1) 1 else 2
                                         Text(
-                                            text = "${fmt(current, dec)}${if (ctrl.unit.isNotEmpty()) " ${ctrl.unit}" else ""}",
+                                            text = formatMath(
+                                                "${fmt(current, dec)}${if (ctrl.unit.isNotEmpty()) " ${ctrl.unit}" else ""}",
+                                                12.sp
+                                            ),
                                             color = colors.accent,
                                             fontSize = 12.sp,
-                                            fontFamily = FontFamily.Monospace
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     }
                                     Slider(
@@ -383,11 +408,16 @@ private fun <S> ExperimentScreenBody(
                             is ControlDef.Toggle -> {
                                 val checked = params.bool(ctrl.id, false)
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(colors.surface)
+                                        .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(ctrl.label, color = colors.text, fontSize = 13.sp)
+                                    Text(formatMath(ctrl.label, 13.sp), color = colors.text, fontSize = 13.sp)
                                     Switch(
                                         checked = checked,
                                         onCheckedChange = { v ->
@@ -408,7 +438,7 @@ private fun <S> ExperimentScreenBody(
                             is ControlDef.Select -> {
                                 val selectedVal = params.str(ctrl.id, ctrl.options.firstOrNull()?.first ?: "")
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(ctrl.label, color = colors.text, fontSize = 13.sp)
+                                    Text(formatMath(ctrl.label, 13.sp), color = colors.text, fontSize = 13.sp)
                                     Row(
                                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -417,20 +447,21 @@ private fun <S> ExperimentScreenBody(
                                             val active = selectedVal == value
                                             Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(7.dp))
+                                                    .clip(RoundedCornerShape(9.dp))
                                                     .background(if (active) colors.accentSecondary.copy(alpha = 0.16f) else colors.surface)
-                                                    .border(1.dp, if (active) colors.accentSecondary else colors.border, RoundedCornerShape(7.dp))
+                                                    .border(1.dp, if (active) colors.accentSecondary else colors.border, RoundedCornerShape(9.dp))
                                                     .clickable {
                                                         val next = params.with(ctrl.id, value)
                                                         params = next
                                                         if (spec.resetOnParamChange) simState = spec.initState(next)
                                                         frameTick++
                                                     }
-                                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                    .padding(horizontal = 12.dp, vertical = 7.dp)
                                             ) {
                                                 Text(
-                                                    text = label,
+                                                    text = formatMath(label, 12.sp),
                                                     fontSize = 12.sp,
+                                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                                     color = if (active) colors.accentSecondary else colors.textMuted
                                                 )
                                             }
@@ -456,7 +487,7 @@ private fun <S> ExperimentScreenBody(
 
                 2 -> {
                     Text(
-                        text = if (lang == AppLang.TR) spec.theoryTr else spec.theoryEn,
+                        text = formatMath(if (lang == AppLang.TR) spec.theoryTr else spec.theoryEn, 13.sp),
                         color = colors.text,
                         fontSize = 13.sp,
                         lineHeight = 20.sp
@@ -465,18 +496,18 @@ private fun <S> ExperimentScreenBody(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(colors.surface)
-                                .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-                                .padding(12.dp)
+                                .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                                .padding(13.dp)
                         ) {
-                            Text(f.label, color = colors.textMuted, fontSize = 11.sp)
-                            Spacer(Modifier.height(4.dp))
+                            Text(f.label, color = colors.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.height(5.dp))
                             Text(
-                                text = f.expr,
+                                text = formatMath(f.expr, 15.sp),
                                 color = colors.accent,
-                                fontSize = 14.sp,
-                                fontFamily = FontFamily.Monospace,
+                                fontSize = 15.sp,
+                                fontFamily = FontFamily.SansSerif,
                                 fontWeight = FontWeight.Medium
                             )
                         }

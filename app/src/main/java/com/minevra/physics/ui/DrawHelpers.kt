@@ -129,7 +129,7 @@ fun DrawScope.drawLabel(
             this.textAlign = align
             this.typeface = if (mono) Typeface.MONOSPACE else Typeface.SANS_SERIF
         }
-        canvas.nativeCanvas.drawText(text, x, y, paint)
+        canvas.nativeCanvas.drawText(sanitizeCanvasText(text), x, y, paint)
     }
 }
 

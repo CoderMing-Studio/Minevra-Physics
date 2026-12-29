@@ -20,6 +20,7 @@ class ProjectileState(
     var vy: Double = 0.0,
     var maxH: Double = 0.0,
     var landed: Boolean = false,
+    var sampleAcc: Double = 0.0,
     val trail: MutableList<Pair<Double, Double>> = mutableListOf()
 )
 
@@ -69,19 +70,27 @@ val projectileMotionSpec = object : ExperimentSpec<ProjectileState> {
                 state.landed = true
             }
         }
-        if (state.trail.size < 400) state.trail.add(state.x to state.y)
+        state.sampleAcc += dt
+        if (state.sampleAcc >= 0.03 || state.landed) {
+            state.sampleAcc = 0.0
+            if (state.trail.size < 2000) state.trail.add(state.x to state.y)
+        }
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: ProjectileState, params: ParamsMap, pal: CanvasPalette) {
         scope.drawGrid(pal)
-        val groundY = h - 40f
-        val startX = 48f
+        val groundY = h - 36f
+        val startX = 36f
         scope.drawLine(pal.axis, Offset(0f, groundY), Offset(w, groundY), 2f)
 
         val v0 = params.num("v0", 28.0)
+        val rad = Math.toRadians(params.num("angle", 45.0))
         val g = params.num("g", 9.8).coerceAtLeast(1.0)
-        val estRange = (v0 * v0 / g).coerceAtLeast(25.0)
-        val scale = ((w - 84f) / estRange).toFloat().coerceIn(2.5f, 18f)
+        val estRange = max((v0 * v0 * sin(2 * rad) / g), state.x).coerceAtLeast(20.0)
+        val estPeak = max((v0 * v0 * sin(rad).pow(2) / (2 * g)), state.maxH).coerceAtLeast(12.0)
+        val scaleX = (w - 72f) / (estRange * 1.08)
+        val scaleY = (groundY - 28f) / (estPeak * 1.15)
+        val scale = min(scaleX, scaleY).toFloat().coerceIn(0.8f, 24f)
 
         if (state.trail.size > 1) {
             val path = Path()
@@ -90,14 +99,21 @@ val projectileMotionSpec = object : ExperimentSpec<ProjectileState> {
                 val sy = groundY - (py * scale).toFloat()
                 if (i == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
             }
-            scope.drawPath(path, pal.primary, style = Stroke(2.5f))
+            scope.drawPath(path, pal.primary, style = Stroke(2.8f))
         }
 
         val bx = startX + (state.x * scale).toFloat()
         val by = groundY - (state.y * scale).toFloat()
         scope.drawCircle(pal.primary, 9f, Offset(bx, by))
         if (!state.landed) {
-            scope.drawArrow(Offset(bx, by), Offset(bx + (state.vx * 2.2).toFloat(), by - (state.vy * 2.2).toFloat()), pal.secondary, 2.5f)
+            val vNorm = hypot(state.vx, state.vy).coerceAtLeast(1.0)
+            val arrowLen = 44f
+            scope.drawArrow(
+                Offset(bx, by),
+                Offset(bx + (state.vx / vNorm * arrowLen).toFloat(), by - (state.vy / vNorm * arrowLen).toFloat()),
+                pal.secondary,
+                2.5f
+            )
         }
     }
 
@@ -152,7 +168,7 @@ val inclinedPlaneSpec = object : ExperimentSpec<InclinedState> {
             state.v += a * dt
             state.s += state.v * dt
             state.t += dt
-            if (state.hist.size < 250) state.hist.add(state.t to state.v)
+            if (state.hist.size < 1500) state.hist.add(state.t to state.v)
         }
     }
 

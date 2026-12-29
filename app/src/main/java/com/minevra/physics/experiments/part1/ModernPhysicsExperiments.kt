@@ -303,7 +303,7 @@ val radioactiveDecaySpec = object : ExperimentSpec<DecayState> {
             }
         }
         state.t += dt
-        if (state.hist.size < 250) state.hist.add(state.t to count.toDouble())
+        if (state.hist.size < 1500) state.hist.add(state.t to count.toDouble())
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: DecayState, params: ParamsMap, pal: CanvasPalette) {
