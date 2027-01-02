@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.minevra.physics.model.*
@@ -37,8 +38,9 @@ val bernoulliVenturiSpec = object : ExperimentSpec<BernoulliState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: BernoulliState, params: ParamsMap, pal: CanvasPalette) {
-        val cy = h * 0.64f
-        val r1 = 52f
+        val d = scope.dpPx
+        val cy = h * 0.66f
+        val r1 = 36f * d
         val ratio = params.num("ratio", 0.55).toFloat()
         val r2 = r1 * ratio
 
@@ -53,85 +55,73 @@ val bernoulliVenturiSpec = object : ExperimentSpec<BernoulliState> {
             return r1 - (r1 - r2) * pinch
         }
 
+        val padX = 18f * d
         val topPath = Path()
         val botPath = Path()
         val fillPath = Path()
         val n = 60
         for (i in 0..n) {
             val u = i.toFloat() / n
-            val x = 24f + u * (w - 48f)
+            val x = padX + u * (w - 2 * padX)
             val hh = pipeHalfH(u)
             if (i == 0) {
-                topPath.moveTo(x, cy - hh)
-                botPath.moveTo(x, cy + hh)
-                fillPath.moveTo(x, cy - hh)
+                topPath.moveTo(x, cy - hh); botPath.moveTo(x, cy + hh); fillPath.moveTo(x, cy - hh)
             } else {
-                topPath.lineTo(x, cy - hh)
-                botPath.lineTo(x, cy + hh)
-                fillPath.lineTo(x, cy - hh)
+                topPath.lineTo(x, cy - hh); botPath.lineTo(x, cy + hh); fillPath.lineTo(x, cy - hh)
             }
         }
         for (i in n downTo 0) {
             val u = i.toFloat() / n
-            val x = 24f + u * (w - 48f)
+            val x = padX + u * (w - 2 * padX)
             fillPath.lineTo(x, cy + pipeHalfH(u))
         }
         fillPath.close()
 
         if (pal.illustrated) {
-            // Tinted fluid inside pipe + steel flanges
             scope.drawPath(
                 fillPath,
-                Brush.verticalGradient(
-                    listOf(SceneMaterials.waterTop(pal.isDark), SceneMaterials.waterBot(pal.isDark)),
-                    startY = cy - r1,
-                    endY = cy + r1
-                )
+                Brush.verticalGradient(listOf(SceneMaterials.waterTop(pal.isDark), SceneMaterials.waterBot(pal.isDark)), startY = cy - r1, endY = cy + r1)
             )
-            scope.drawPath(topPath, SceneMaterials.steelHighlight(pal.isDark), style = Stroke(5f))
-            scope.drawPath(botPath, SceneMaterials.steelHighlight(pal.isDark), style = Stroke(5f))
-            // End flanges
-            scope.drawRoundRect(SceneMaterials.steelFill(pal.isDark), Offset(18f, cy - r1 - 8f), Size(10f, r1 * 2 + 16f), CornerRadius(3f, 3f))
-            scope.drawRoundRect(SceneMaterials.steelFill(pal.isDark), Offset(w - 28f, cy - r1 - 8f), Size(10f, r1 * 2 + 16f), CornerRadius(3f, 3f))
+            scope.drawPath(topPath, SceneMaterials.steelHighlight(pal.isDark), style = Stroke(3.5f * d))
+            scope.drawPath(botPath, SceneMaterials.steelHighlight(pal.isDark), style = Stroke(3.5f * d))
+            scope.drawRoundRect(SceneMaterials.steelFill(pal.isDark), Offset(padX - 5f * d, cy - r1 - 6f * d), Size(8f * d, r1 * 2 + 12f * d), CornerRadius(2.5f * d, 2.5f * d))
+            scope.drawRoundRect(SceneMaterials.steelFill(pal.isDark), Offset(w - padX - 3f * d, cy - r1 - 6f * d), Size(8f * d, r1 * 2 + 12f * d), CornerRadius(2.5f * d, 2.5f * d))
         } else {
-            scope.drawPath(topPath, pal.axis, style = Stroke(3f))
-            scope.drawPath(botPath, pal.axis, style = Stroke(3f))
+            scope.drawPath(fillPath, pal.surface.copy(alpha = 0.6f))
+            scope.drawPath(topPath, pal.axis, style = Stroke(2.2f * d))
+            scope.drawPath(botPath, pal.axis, style = Stroke(2.2f * d))
+            scope.drawDashedLine(Offset(padX, cy), Offset(w - padX, cy), pal.muted.copy(alpha = 0.45f), 1.1f * d, 5f * d, 4f * d, alreadyScaled = true)
         }
 
-        // Glass manometer tubes at u=0.2 and u=0.5
+        // Manometer tubes at u=0.22 and u=0.50
         val v1 = params.num("v1", 3.0)
         val v2 = v1 / (ratio * ratio)
-        val h1 = 68f
-        val drop = ((0.5 * (v2 * v2 - v1 * v1)) * 1.1).toFloat().coerceIn(0f, 54f)
-        val h2 = (h1 - drop).coerceAtLeast(10f)
-        val x1 = 24f + 0.2f * (w - 48f)
-        val x2 = 24f + 0.5f * (w - 48f)
+        val maxColH = (cy - r1 - 28f * d).coerceAtLeast(36f * d)
+        val h1 = maxColH * 0.85f
+        val drop = ((0.5 * (v2 * v2 - v1 * v1)) * 0.75 * d).toFloat().coerceIn(0f, h1 * 0.78f)
+        val h2 = (h1 - drop).coerceAtLeast(10f * d)
+        val x1 = padX + 0.22f * (w - 2 * padX)
+        val x2 = padX + 0.50f * (w - 2 * padX)
+        val tubeW = 14f * d
 
-        if (pal.illustrated) {
-            // Glass manometer housings
-            scope.drawRect(SceneMaterials.glassTint(pal.isDark), Offset(x1 - 10f, cy - r1 - 84f), Size(20f, 84f))
-            scope.drawRect(SceneMaterials.glassBorder(pal.isDark), Offset(x1 - 10f, cy - r1 - 84f), Size(20f, 84f), style = Stroke(2f))
-            scope.drawRect(SceneMaterials.glassTint(pal.isDark), Offset(x2 - 10f, cy - r2 - 84f), Size(20f, 84f))
-            scope.drawRect(SceneMaterials.glassBorder(pal.isDark), Offset(x2 - 10f, cy - r2 - 84f), Size(20f, 84f), style = Stroke(2f))
-        }
-        scope.drawRect(pal.primary.copy(alpha = 0.72f), Offset(x1 - 8f, cy - r1 - h1), Size(16f, h1))
-        scope.drawRect(pal.secondary.copy(alpha = 0.78f), Offset(x2 - 8f, cy - r2 - h2), Size(16f, h2))
-        scope.drawLabel("P₁", x1, cy - r1 - 90f, pal.primary, 21f, Paint.Align.CENTER)
-        scope.drawLabel("P₂", x2, cy - r2 - 90f, pal.secondary, 21f, Paint.Align.CENTER)
+        scope.drawRect(if (pal.illustrated) SceneMaterials.glassTint(pal.isDark) else pal.surface, Offset(x1 - tubeW / 2f, cy - r1 - maxColH), Size(tubeW, maxColH))
+        scope.drawRect(if (pal.illustrated) SceneMaterials.glassTint(pal.isDark) else pal.surface, Offset(x2 - tubeW / 2f, cy - r2 - maxColH), Size(tubeW, maxColH))
+        scope.drawRect(pal.primary.copy(alpha = 0.75f), Offset(x1 - tubeW / 2f + 1.5f * d, cy - r1 - h1), Size(tubeW - 3f * d, h1))
+        scope.drawRect(pal.secondary.copy(alpha = 0.80f), Offset(x2 - tubeW / 2f + 1.5f * d, cy - r2 - h2), Size(tubeW - 3f * d, h2))
+        scope.drawRect(if (pal.illustrated) SceneMaterials.glassBorder(pal.isDark) else pal.axis, Offset(x1 - tubeW / 2f, cy - r1 - maxColH), Size(tubeW, maxColH), style = Stroke(1.5f * d))
+        scope.drawRect(if (pal.illustrated) SceneMaterials.glassBorder(pal.isDark) else pal.axis, Offset(x2 - tubeW / 2f, cy - r2 - maxColH), Size(tubeW, maxColH), style = Stroke(1.5f * d))
 
-        // Flowing streamline droplets
+        scope.drawCanvasTag("P₁", x1, cy - r1 - maxColH - 8f * d, pal.primary, pal, Paint.Align.CENTER)
+        scope.drawCanvasTag("P₂", x2, cy - r2 - maxColH - 8f * d, pal.secondary, pal, Paint.Align.CENTER)
+
         for (lane in -2..2) {
             for (k in 0..7) {
                 val u = ((k / 8.0 + state.phase) % 1.0).toFloat()
-                val x = 24f + u * (w - 48f)
+                val x = padX + u * (w - 2 * padX)
                 val hh = pipeHalfH(u)
                 val y = cy + lane * (hh * 0.34f)
-                if (pal.illustrated) {
-                    val streakLen = if (abs(u - 0.5f) < 0.16f) 16f else 9f
-                    scope.drawLine(pal.primary, Offset(x - streakLen * 0.5f, y), Offset(x + streakLen * 0.5f, y), 3f)
-                } else {
-                    scope.drawCircle(pal.primary, 4f, Offset(x, y))
-                }
+                val streakLen = (if (abs(u - 0.5f) < 0.16f) 14f else 7f) * d
+                scope.drawLine(pal.primary, Offset(x - streakLen * 0.5f, y), Offset(x + streakLen * 0.5f, y), 2.2f * d, cap = StrokeCap.Round)
             }
         }
     }
@@ -181,38 +171,42 @@ val archimedesBuoyancySpec = object : ExperimentSpec<BuoyancyState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: BuoyancyState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
         val waterY = h * 0.42f
         val tankL = w * 0.16f
         val tankR = w * 0.84f
         val tankB = h * 0.86f
-        val boxH = 66f
-        val boxW = 76f
-        val cy = (waterY + (state.y * boxH).toFloat()).coerceAtMost(tankB - boxH / 2f - 4f)
+        val boxH = 44f * d
+        val boxW = 54f * d
+        val cy = (waterY + (state.y * boxH).toFloat()).coerceAtMost(tankB - boxH / 2f - 4f * d)
         val cx = w / 2f
+        val rhoObj = params.num("rhoObj", 700.0)
 
         if (pal.illustrated) {
-            scope.drawLabBenchBackdrop(pal, tankB + 2f)
-            scope.drawWaterTank(tankL, h * 0.18f, tankR, tankB, waterY, state.t, pal)
-            val rhoObj = params.num("rhoObj", 700.0)
+            scope.drawLabBenchBackdrop(pal, tankB + 2f * d)
+            scope.drawWaterTank(tankL, h * 0.16f, tankR, tankB, waterY, state.t, pal)
             if (rhoObj < 950.0) {
-                scope.drawWoodenCrate(Offset(cx, cy), boxW, boxH, 0f, pal, "${fmt(rhoObj, 0)}")
+                scope.drawWoodenCrate(Offset(cx, cy), boxW, boxH, 0f, pal, "${fmt(rhoObj, 0)}", alreadyScaled = true)
             } else {
-                // Heavy steel / stone block
-                scope.drawRoundRect(SceneMaterials.steelFill(pal.isDark), Offset(cx - boxW / 2f, cy - boxH / 2f), Size(boxW, boxH), CornerRadius(5f, 5f))
-                scope.drawRoundRect(SceneMaterials.steelHighlight(pal.isDark), Offset(cx - boxW / 2f, cy - boxH / 2f), Size(boxW, boxH), CornerRadius(5f, 5f), style = Stroke(2f))
-                scope.drawLabel("${fmt(rhoObj, 0)}", cx, cy + 7f, Color.White, 21f, Paint.Align.CENTER)
+                scope.drawRoundRect(SceneMaterials.steelFill(pal.isDark), Offset(cx - boxW / 2f, cy - boxH / 2f), Size(boxW, boxH), CornerRadius(4f * d, 4f * d))
+                scope.drawRoundRect(SceneMaterials.steelHighlight(pal.isDark), Offset(cx - boxW / 2f, cy - boxH / 2f), Size(boxW, boxH), CornerRadius(4f * d, 4f * d), style = Stroke(1.8f * d))
+                scope.drawLabel("${fmt(rhoObj, 0)}", cx, cy + 4f * d, Color.White, 11f * d, Paint.Align.CENTER, alreadyScaled = true)
             }
         } else {
             scope.drawGrid(pal)
-            scope.drawRect(pal.secondary.copy(alpha = 0.18f), Offset(tankL, waterY), Size(tankR - tankL, tankB - waterY))
-            scope.drawLine(pal.secondary, Offset(tankL, waterY), Offset(tankR, waterY), 2.5f)
-            scope.drawLine(pal.axis, Offset(tankL, h * 0.2f), Offset(tankL, tankB), 3f)
-            scope.drawLine(pal.axis, Offset(tankR, h * 0.2f), Offset(tankR, tankB), 3f)
-            scope.drawLine(pal.axis, Offset(tankL, tankB), Offset(tankR, tankB), 3f)
-            scope.drawRect(pal.primary, Offset(cx - boxW / 2, cy - boxH / 2), Size(boxW, boxH))
+            scope.drawRect(pal.secondary.copy(alpha = 0.14f), Offset(tankL, waterY), Size(tankR - tankL, tankB - waterY))
+            scope.drawDashedLine(Offset(tankL, waterY), Offset(tankR, waterY), pal.secondary, 1.8f * d, 6f * d, 4f * d, alreadyScaled = true)
+            scope.drawLine(pal.axis, Offset(tankL, h * 0.18f), Offset(tankL, tankB), 2.2f * d)
+            scope.drawLine(pal.axis, Offset(tankR, h * 0.18f), Offset(tankR, tankB), 2.2f * d)
+            scope.drawLine(pal.axis, Offset(tankL, tankB), Offset(tankR, tankB), 2.2f * d)
+            scope.drawRoundRect(pal.primary.copy(alpha = 0.22f), Offset(cx - boxW / 2f, cy - boxH / 2f), Size(boxW, boxH), CornerRadius(4f * d, 4f * d))
+            scope.drawRoundRect(pal.primary, Offset(cx - boxW / 2f, cy - boxH / 2f), Size(boxW, boxH), CornerRadius(4f * d, 4f * d), style = Stroke(2.2f * d))
         }
-        scope.drawArrow(Offset(cx, cy), Offset(cx, cy + 48f), pal.amber, 2.5f)
-        scope.drawArrow(Offset(cx, cy), Offset(cx, cy - 48f), pal.secondary, 2.5f)
+        val arrowLen = 36f * d
+        scope.drawArrow(Offset(cx, cy), Offset(cx, cy + arrowLen), pal.amber, 2.2f * d, 7f * d, alreadyScaled = true)
+        scope.drawArrow(Offset(cx, cy), Offset(cx, cy - arrowLen), pal.secondary, 2.2f * d, 7f * d, alreadyScaled = true)
+        scope.drawCanvasTag("G", cx + 10f * d, cy + arrowLen, pal.amber, pal)
+        scope.drawCanvasTag("Fk", cx + 10f * d, cy - arrowLen, pal.secondary, pal)
     }
 
     override fun getReadouts(state: BuoyancyState, params: ParamsMap): List<ReadoutItem> {
@@ -272,35 +266,34 @@ val idealGasKineticSpec = object : ExperimentSpec<IdealGasState> {
         state.particles.forEach { p ->
             p.x += p.vx * vScale * dt
             p.y += p.vy * vScale * dt
-            if (p.x < 0.02) { p.x = 0.02; p.vx = abs(p.vx) }
-            if (p.x > maxX - 0.02) { p.x = maxX - 0.02; p.vx = -abs(p.vx) }
-            if (p.y < 0.03) { p.y = 0.03; p.vy = abs(p.vy) }
-            if (p.y > 0.97) { p.y = 0.97; p.vy = -abs(p.vy) }
+            if (p.x < 0.03) { p.x = 0.03; p.vx = abs(p.vx) }
+            if (p.x > maxX - 0.03) { p.x = maxX - 0.03; p.vx = -abs(p.vx) }
+            if (p.y < 0.04) { p.y = 0.04; p.vy = abs(p.vy) }
+            if (p.y > 0.96) { p.y = 0.96; p.vy = -abs(p.vy) }
         }
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: IdealGasState, params: ParamsMap, pal: CanvasPalette) {
-        val pad = 34f
+        val d = scope.dpPx
+        val pad = 22f * d
         val boxW = w - 2 * pad
-        val boxH = h - 72f
+        val boxH = h - 54f * d
         val pistonX = pad + boxW * params.num("vol", 0.8).toFloat()
         val temp = params.num("temp", 300.0)
 
         if (pal.illustrated) {
-            scope.drawLabBenchBackdrop(pal, pad + boxH + 18f)
-            // Thermal heater/cooler plate under cylinder
-            scope.drawThermalPlate(pad + 12f, pad + boxH + 8f, (pistonX - pad - 24f).coerceAtLeast(36f), 14f, hot = temp >= 300.0, pal = pal)
-            // Steel cylinder chamber
+            scope.drawLabBenchBackdrop(pal, pad + boxH + 14f * d)
+            scope.drawThermalPlate(pad + 8f * d, pad + boxH + 6f * d, (pistonX - pad - 16f * d).coerceAtLeast(32f * d), 11f * d, hot = temp >= 300.0, pal = pal)
             scope.drawRect(pal.bg.copy(alpha = 0.85f), Offset(pad, pad), Size(pistonX - pad, boxH))
-            scope.drawRoundRect(SceneMaterials.steelHighlight(pal.isDark), Offset(pad, pad), Size(boxW, boxH), CornerRadius(6f, 6f), style = Stroke(4f))
-            // Heavy piston head & shaft
-            scope.drawRect(SceneMaterials.steelFill(pal.isDark), Offset(pistonX, pad + 3f), Size(14f, boxH - 6f))
-            scope.drawRect(SceneMaterials.brassFill(pal.isDark), Offset(pistonX + 14f, pad + boxH / 2f - 6f), Size((pad + boxW - pistonX - 10f).coerceAtLeast(12f), 12f))
+            scope.drawRoundRect(SceneMaterials.steelHighlight(pal.isDark), Offset(pad, pad), Size(boxW, boxH), CornerRadius(5f * d, 5f * d), style = Stroke(3f * d))
+            scope.drawRect(SceneMaterials.steelFill(pal.isDark), Offset(pistonX, pad + 2f * d), Size(12f * d, boxH - 4f * d))
+            scope.drawRect(SceneMaterials.brassFill(pal.isDark), Offset(pistonX + 12f * d, pad + boxH / 2f - 5f * d), Size((pad + boxW - pistonX - 8f * d).coerceAtLeast(10f * d), 10f * d))
         } else {
             scope.drawGrid(pal)
             scope.drawRect(pal.surface, Offset(pad, pad), Size(pistonX - pad, boxH))
-            scope.drawRect(pal.axis, Offset(pad, pad), Size(boxW, boxH), style = Stroke(2f))
-            scope.drawLine(pal.secondary, Offset(pistonX, pad), Offset(pistonX, pad + boxH), 5f)
+            scope.drawRect(pal.axis, Offset(pad, pad), Size(boxW, boxH), style = Stroke(2f * d))
+            scope.drawLine(pal.secondary, Offset(pistonX, pad), Offset(pistonX, pad + boxH), 3.5f * d)
+            scope.drawCanvasTag("V = ${fmt(params.num("vol", 0.8), 2)}", (pad + pistonX) * 0.5f, pad + boxH + 16f * d, pal.secondary, pal, Paint.Align.CENTER)
         }
 
         state.particles.forEach { p ->
@@ -308,9 +301,9 @@ val idealGasKineticSpec = object : ExperimentSpec<IdealGasState> {
             val sy = pad + (p.y * boxH).toFloat()
             if (pal.illustrated) {
                 val hotCol = if (temp > 450.0) pal.amber else pal.primary
-                scope.drawShadedBall(Offset(sx, sy), 5.5f, hotCol)
+                scope.drawShadedBall(Offset(sx, sy), 4.5f * d, hotCol, alreadyScaled = true)
             } else {
-                scope.drawCircle(pal.primary, 5f, Offset(sx, sy))
+                scope.drawCircle(pal.primary, 4f * d, Offset(sx, sy))
             }
         }
     }
@@ -351,41 +344,35 @@ val carnotEngineSpec = object : ExperimentSpec<CarnotState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: CarnotState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
         val th = params.num("th", 600.0)
         val tc = params.num("tc", 300.0).coerceAtMost(th - 40.0)
 
         if (pal.illustrated) {
             scope.drawInstrumentBackdrop(pal, "CARNOT ENGINE")
-            // Live mini-piston engine on the left side synchronized with cycle phase
-            val cylX = 24f; val cylY = 52f; val cylW = w * 0.24f; val cylH = h - 104f
-            val expFrac = when {
-                state.u < 0.5 -> (state.u / 0.5).toFloat()
-                else -> (1.0 - (state.u - 0.5) / 0.5).toFloat()
-            }
-            val pistonY = cylY + cylH * (0.25f + (1f - expFrac) * 0.45f)
+            val cylX = 18f * d; val cylY = 38f * d; val cylW = w * 0.24f; val cylH = h - 76f * d
+            val expFrac = if (state.u < 0.5) (state.u / 0.5).toFloat() else (1.0 - (state.u - 0.5) / 0.5).toFloat()
+            val pistonY = cylY + cylH * (0.24f + (1f - expFrac) * 0.46f)
             val isHotStroke = state.u < 0.25
             val isColdStroke = state.u in 0.5..0.75
             scope.drawRect(
                 if (isHotStroke) pal.amber.copy(alpha = 0.28f) else if (isColdStroke) pal.secondary.copy(alpha = 0.24f) else pal.primary.copy(alpha = 0.20f),
-                Offset(cylX + 4f, pistonY),
-                Size(cylW - 8f, cylY + cylH - pistonY)
+                Offset(cylX + 3f * d, pistonY),
+                Size(cylW - 6f * d, cylY + cylH - pistonY)
             )
-            scope.drawRoundRect(SceneMaterials.steelHighlight(pal.isDark), Offset(cylX, cylY), Size(cylW, cylH), CornerRadius(5f, 5f), style = Stroke(3f))
-            scope.drawRect(SceneMaterials.steelFill(pal.isDark), Offset(cylX + 3f, pistonY - 10f), Size(cylW - 6f, 12f))
-            scope.drawLine(SceneMaterials.brassFill(pal.isDark), Offset(cylX + cylW / 2f, cylY - 12f), Offset(cylX + cylW / 2f, pistonY - 10f), 4f)
-            scope.drawThermalPlate(cylX, cylY + cylH + 6f, cylW, 14f, hot = !isColdStroke, pal = pal)
+            scope.drawRoundRect(SceneMaterials.steelHighlight(pal.isDark), Offset(cylX, cylY), Size(cylW, cylH), CornerRadius(4f * d, 4f * d), style = Stroke(2.5f * d))
+            scope.drawRect(SceneMaterials.steelFill(pal.isDark), Offset(cylX + 2.5f * d, pistonY - 8f * d), Size(cylW - 5f * d, 10f * d))
+            scope.drawLine(SceneMaterials.brassFill(pal.isDark), Offset(cylX + cylW / 2f, cylY - 8f * d), Offset(cylX + cylW / 2f, pistonY - 8f * d), 3.5f * d)
+            scope.drawThermalPlate(cylX, cylY + cylH + 6f * d, cylW, 11f * d, hot = !isColdStroke, pal = pal)
         } else {
             scope.drawGrid(pal)
         }
 
-        val padL = if (pal.illustrated) w * 0.38f else 56f
-        val padB = h - 42f
-        val plotW = w - padL - 28f
-        val plotH = h - 84f
-        scope.drawLine(pal.axis, Offset(padL, 28f), Offset(padL, padB), 2f)
-        scope.drawLine(pal.axis, Offset(padL, padB), Offset(padL + plotW, padB), 2f)
-        scope.drawLabel("P", padL - 18f, 38f, pal.muted, 22f)
-        scope.drawLabel("V", padL + plotW - 10f, padB + 24f, pal.muted, 22f)
+        val padL = if (pal.illustrated) w * 0.38f else 38f * d
+        val padB = h - 32f * d
+        val plotW = w - padL - 22f * d
+        val plotH = h - 66f * d
+        scope.drawSchematicAxes(pal, padL, padB, padL + plotW, 24f * d, "V", "P")
 
         val v1 = 1.0; val v2 = 2.2
         val gamma = 1.4
@@ -408,10 +395,19 @@ val carnotEngineSpec = object : ExperimentSpec<CarnotState> {
         pts.forEachIndexed { i, o -> if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y) }
         path.close()
         scope.drawPath(path, pal.primary.copy(alpha = 0.16f))
-        scope.drawPath(path, pal.primary, style = Stroke(2.6f))
+        scope.drawPath(path, pal.primary, style = Stroke(2.4f * d))
 
         val cur = pts[(state.u * pts.size).toInt().coerceIn(0, pts.lastIndex)]
-        scope.drawCircle(pal.secondary, 8f, cur)
+        if (pal.illustrated) scope.drawShadedBall(cur, 6.5f * d, pal.secondary, alreadyScaled = true)
+        else scope.drawCircle(pal.secondary, 6f * d, cur)
+
+        val strokeName = when {
+            state.u < 0.25 -> "İzotermal Genleşme"
+            state.u < 0.50 -> "Adyabatik Genleşme"
+            state.u < 0.75 -> "İzotermal Sıkışma"
+            else -> "Adyabatik Sıkışma"
+        }
+        scope.drawCanvasTag(strokeName, padL + plotW, 24f * d, pal.amber, pal, Paint.Align.RIGHT)
     }
 
     override fun getReadouts(state: CarnotState, params: ParamsMap): List<ReadoutItem> {
@@ -452,32 +448,32 @@ val heatBlackbodySpec = object : ExperimentSpec<BlackbodyState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: BlackbodyState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
         val T = params.num("temp", 5800.0)
-        val padL = 44f; val padB = h - 40f; val plotW = w - 68f; val plotH = h - 84f
+        val padL = 32f * d; val padB = h - 30f * d; val plotW = w - 50f * d; val plotH = h - 68f * d
 
         if (pal.illustrated) {
             scope.drawInstrumentBackdrop(pal, "PLANCK RADIATOR")
-            // True visible spectrum rainbow band (380 - 750 nm)
             for (nm in 380..740 step 12) {
                 val x0 = padL + ((nm - 100f) / 2400f) * plotW
                 val x1 = padL + ((nm + 12 - 100f) / 2400f) * plotW
-                scope.drawRect(wavelengthToColor(nm.toDouble()).copy(alpha = 0.24f), Offset(x0, 34f), Size((x1 - x0) + 1f, padB - 34f))
+                scope.drawRect(wavelengthToColor(nm.toDouble()).copy(alpha = 0.28f), Offset(x0, 28f * d), Size((x1 - x0) + 1f, padB - 28f * d))
             }
-            // Glowing physical radiator sphere at top-right showing thermal color
             val radCol = when {
                 T < 3200 -> Color(0xFFD9532F)
                 T < 4800 -> Color(0xFFF0983A)
                 T < 6600 -> Color(0xFFFFE49E)
                 else -> Color(0xFFECF6FF)
             }
-            scope.drawShadedBall(Offset(w - 54f, 64f), 22f, radCol)
-            scope.drawLabel("${fmt(T, 0)} K", w - 54f, 102f, pal.muted, 19f, Paint.Align.CENTER, mono = true)
+            scope.drawShadedBall(Offset(w - 42f * d, 52f * d), 18f * d, radCol, alreadyScaled = true)
+            scope.drawCanvasTag("${fmt(T, 0)} K", w - 42f * d, 82f * d, pal.amber, pal, Paint.Align.CENTER)
         } else {
             scope.drawGrid(pal)
             val visL = padL + ((380f - 100f) / 2400f) * plotW
             val visR = padL + ((750f - 100f) / 2400f) * plotW
-            scope.drawRect(pal.secondary.copy(alpha = 0.14f), Offset(visL, 30f), Size(visR - visL, padB - 30f))
+            scope.drawRect(pal.secondary.copy(alpha = 0.14f), Offset(visL, 26f * d), Size(visR - visL, padB - 26f * d))
         }
+        scope.drawSchematicAxes(pal, padL, padB, padL + plotW, 24f * d, "λ (nm)", "B(λ)")
 
         val n = 100
         val vals = DoubleArray(n + 1) { i -> planck(100.0 + i * 24.0, T) }
@@ -489,21 +485,19 @@ val heatBlackbodySpec = object : ExperimentSpec<BlackbodyState> {
             val sx = padL + (i.toFloat() / n) * plotW
             val sy = padB - ((vals[i] / maxVal) * plotH).toFloat()
             if (i == 0) {
-                path.moveTo(sx, sy)
-                fill.moveTo(sx, padB); fill.lineTo(sx, sy)
+                path.moveTo(sx, sy); fill.moveTo(sx, padB); fill.lineTo(sx, sy)
             } else {
-                path.lineTo(sx, sy)
-                fill.lineTo(sx, sy)
+                path.lineTo(sx, sy); fill.lineTo(sx, sy)
             }
         }
         fill.lineTo(padL + plotW, padB); fill.close()
-        if (pal.illustrated) scope.drawPath(fill, pal.primary.copy(alpha = 0.14f))
-        scope.drawPath(path, pal.primary, style = Stroke(2.8f))
+        if (pal.illustrated) scope.drawPath(fill, pal.primary.copy(alpha = 0.16f))
+        scope.drawPath(path, pal.primary, style = Stroke(2.5f * d))
 
         val lamMax = 2.898e6 / T
         val px = padL + (((lamMax - 100.0) / 2400.0) * plotW).toFloat().coerceIn(0f, plotW)
-        scope.drawDashedLine(Offset(px, 34f), Offset(px, padB), pal.amber, 2f)
-        scope.drawLabel("λ_max = ${fmt(lamMax, 0)} nm", px.coerceIn(padL + 60f, w - 110f), 28f, pal.amber, 20f, Paint.Align.CENTER, mono = true)
+        scope.drawDashedLine(Offset(px, 28f * d), Offset(px, padB), pal.amber, 1.8f * d, 5f * d, 4f * d, alreadyScaled = true)
+        scope.drawCanvasTag("λmax=${fmt(lamMax, 0)}nm", px.coerceIn(padL + 44f * d, w - 80f * d), 30f * d, pal.amber, pal, Paint.Align.CENTER)
     }
 
     override fun getReadouts(state: BlackbodyState, params: ParamsMap): List<ReadoutItem> {

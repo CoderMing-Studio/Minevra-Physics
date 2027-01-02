@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -80,52 +81,83 @@ val projectileMotionSpec = object : ExperimentSpec<ProjectileState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: ProjectileState, params: ParamsMap, pal: CanvasPalette) {
-        val groundY = h - 42f
-        val startX = 48f
+        val d = scope.dpPx
+        val groundY = h - 38f * d
+        val startX = 36f * d
         val v0 = params.num("v0", 28.0)
         val deg = params.num("angle", 45.0)
         val rad = Math.toRadians(deg)
         val g = params.num("g", 9.8).coerceAtLeast(1.0)
-        val idealRange = v0 * v0 * sin(2 * rad) / g
+        val idealRange = (v0 * v0 * sin(2 * rad) / g).coerceAtLeast(10.0)
+        val idealPeak = (v0 * v0 * sin(rad).pow(2) / (2 * g)).coerceAtLeast(6.0)
         val estRange = max(idealRange, state.x).coerceAtLeast(20.0)
-        val estPeak = max((v0 * v0 * sin(rad).pow(2) / (2 * g)), state.maxH).coerceAtLeast(12.0)
-        val scaleX = (w - 96f) / (estRange * 1.08)
-        val scaleY = (groundY - 36f) / (estPeak * 1.18)
-        val scale = min(scaleX, scaleY).toFloat().coerceIn(0.8f, 24f)
+        val estPeak = max(idealPeak, state.maxH).coerceAtLeast(12.0)
+
+        val rightPad = if (pal.illustrated) 56f * d else 24f * d
+        val scaleX = (w - startX - rightPad) / (estRange * 1.06)
+        val scaleY = (groundY - 30f * d) / (estPeak * 1.18)
+        val scale = min(scaleX, scaleY).toFloat().coerceIn(0.6f, 28f * d)
 
         if (pal.illustrated) {
             scope.drawOutdoorBackdrop(pal, groundY)
-            // Target flag at ideal no-drag range + distant house
-            val flagX = (startX + (idealRange * scale).toFloat()).coerceIn(startX + 60f, w - 36f)
-            scope.drawLine(SceneMaterials.steelFill(pal.isDark), Offset(flagX, groundY), Offset(flagX, groundY - 34f), 2.5f)
+            // Target flag at ideal range + house landmark on right
+            val flagX = (startX + (idealRange * scale).toFloat()).coerceIn(startX + 48f * d, w - 58f * d)
+            scope.drawLine(SceneMaterials.steelHighlight(pal.isDark), Offset(flagX, groundY), Offset(flagX, groundY - 26f * d), 2f * d)
             val flag = Path().apply {
-                moveTo(flagX, groundY - 34f)
-                lineTo(flagX + 18f, groundY - 28f)
-                lineTo(flagX, groundY - 21f)
+                moveTo(flagX, groundY - 26f * d)
+                lineTo(flagX + 14f * d, groundY - 21f * d)
+                lineTo(flagX, groundY - 16f * d)
                 close()
             }
             scope.drawPath(flag, pal.amber)
-            if (w - flagX > 66f) {
-                scope.drawHouseWithTrees(w - 42f, groundY, pal, 0.85f)
-            }
-            // Faint ideal vacuum reference arc
-            val refPath = Path()
-            for (i in 0..40) {
-                val u = i / 40.0
-                val rx = idealRange * u
-                val ry = rx * tan(rad) - 0.5 * g * (rx / (v0 * cos(rad)).coerceAtLeast(0.1)).pow(2)
-                if (ry >= 0.0) {
-                    val sx = startX + (rx * scale).toFloat()
-                    val sy = groundY - (ry * scale).toFloat()
-                    if (i == 0) refPath.moveTo(sx, sy) else refPath.lineTo(sx, sy)
+            scope.drawHouseWithTrees(w - 34f * d, groundY, pal, 0.85f)
+
+            // Distance markers along ground
+            for (k in 1..3) {
+                val dist = idealRange * k / 3.0
+                val tx = startX + (dist * scale).toFloat()
+                if (tx < w - 52f * d) {
+                    scope.drawLine(pal.muted.copy(alpha = 0.6f), Offset(tx, groundY), Offset(tx, groundY + 6f * d), 1.3f * d)
+                    scope.drawLabel("${fmt(dist, 0)}m", tx, groundY + 18f * d, pal.muted, 9.5f * d, Paint.Align.CENTER, mono = true, alreadyScaled = true)
                 }
             }
-            scope.drawPath(refPath, pal.muted.copy(alpha = 0.35f), style = Stroke(1.6f))
         } else {
             scope.drawGrid(pal)
-            scope.drawLine(pal.axis, Offset(0f, groundY), Offset(w, groundY), 2f)
+            scope.drawSchematicAxes(pal, startX, groundY, w - 14f * d, 18f * d, "x (m)", "y (m)")
+            // Numeric ticks along X & Y axes
+            for (k in 1..4) {
+                val xm = estRange * k / 4.0
+                val tx = startX + (xm * scale).toFloat()
+                if (tx < w - 26f * d) {
+                    scope.drawLine(pal.axis, Offset(tx, groundY - 3f * d), Offset(tx, groundY + 4f * d), 1.2f * d)
+                    scope.drawLabel("${fmt(xm, 0)}", tx, groundY + 15f * d, pal.muted, 9.5f * d, Paint.Align.CENTER, mono = true, alreadyScaled = true)
+                }
+                val ym = estPeak * k / 4.0
+                val ty = groundY - (ym * scale).toFloat()
+                if (ty > 24f * d) {
+                    scope.drawLine(pal.axis, Offset(startX - 4f * d, ty), Offset(startX + 3f * d, ty), 1.2f * d)
+                    scope.drawLabel("${fmt(ym, 0)}", startX - 7f * d, ty + 3.5f * d, pal.muted, 9.5f * d, Paint.Align.RIGHT, mono = true, alreadyScaled = true)
+                }
+            }
+            // Launch angle arc
+            scope.drawAngleArc(Offset(startX, groundY), 28f, -deg.toFloat(), deg.toFloat(), pal.amber, "${fmt(deg, 0)}°")
         }
 
+        // Faint vacuum reference parabola
+        val refPath = Path()
+        for (i in 0..48) {
+            val u = i / 48.0
+            val rx = idealRange * u
+            val ry = rx * tan(rad) - 0.5 * g * (rx / (v0 * cos(rad)).coerceAtLeast(0.1)).pow(2)
+            if (ry >= 0.0) {
+                val sx = startX + (rx * scale).toFloat()
+                val sy = groundY - (ry * scale).toFloat()
+                if (i == 0) refPath.moveTo(sx, sy) else refPath.lineTo(sx, sy)
+            }
+        }
+        scope.drawPath(refPath, pal.muted.copy(alpha = 0.35f), style = Stroke(1.3f * d))
+
+        // Live trajectory curve
         if (state.trail.size > 1) {
             val path = Path()
             state.trail.forEachIndexed { i, (px, py) ->
@@ -133,30 +165,40 @@ val projectileMotionSpec = object : ExperimentSpec<ProjectileState> {
                 val sy = groundY - (py * scale).toFloat()
                 if (i == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
             }
-            scope.drawPath(path, pal.primary, style = Stroke(if (pal.illustrated) 3.2f else 2.8f))
+            scope.drawPath(path, pal.primary, style = Stroke(2.6f * d, cap = StrokeCap.Round))
         }
 
         if (pal.illustrated) {
-            scope.drawCannon(Offset(startX, groundY - 12f), deg, pal)
+            scope.drawCannon(Offset(startX, groundY - 12f * d), deg, pal)
         }
 
         val bx = startX + (state.x * scale).toFloat()
         val by = groundY - (state.y * scale).toFloat()
-        if (pal.illustrated) {
-            scope.drawShadedBall(Offset(bx, by), 9.5f, SceneMaterials.steelFill(pal.isDark))
-            scope.drawCircle(pal.primary, 9.5f, Offset(bx, by), style = Stroke(1.8f))
-        } else {
-            scope.drawCircle(pal.primary, 9f, Offset(bx, by))
+
+        // Schematic projection drop-lines & component vectors
+        if (!pal.illustrated && state.y > 0.2) {
+            scope.drawDashedLine(Offset(bx, by), Offset(bx, groundY), pal.muted.copy(alpha = 0.6f), 1.1f * d, 5f * d, 4f * d, alreadyScaled = true)
+            scope.drawDashedLine(Offset(bx, by), Offset(startX, by), pal.muted.copy(alpha = 0.6f), 1.1f * d, 5f * d, 4f * d, alreadyScaled = true)
         }
+
+        if (pal.illustrated) {
+            scope.drawShadedBall(Offset(bx, by), 7f * d, SceneMaterials.steelHighlight(pal.isDark), alreadyScaled = true)
+            scope.drawCircle(pal.primary, 7f * d, Offset(bx, by), style = Stroke(1.6f * d))
+        } else {
+            scope.drawCircle(pal.primary, 6.5f * d, Offset(bx, by))
+            scope.drawCircle(pal.bg, 2.5f * d, Offset(bx, by))
+        }
+
         if (!state.landed) {
             val vNorm = hypot(state.vx, state.vy).coerceAtLeast(1.0)
-            val arrowLen = 44f
-            scope.drawArrow(
-                Offset(bx, by),
-                Offset(bx + (state.vx / vNorm * arrowLen).toFloat(), by - (state.vy / vNorm * arrowLen).toFloat()),
-                pal.secondary,
-                2.5f
-            )
+            val arrowLen = 34f * d
+            val vxPx = (state.vx / vNorm * arrowLen).toFloat()
+            val vyPx = -(state.vy / vNorm * arrowLen).toFloat()
+            if (!pal.illustrated) {
+                scope.drawArrow(Offset(bx, by), Offset(bx + vxPx, by), pal.primary.copy(alpha = 0.7f), 1.5f * d, 5.5f * d, alreadyScaled = true)
+                scope.drawArrow(Offset(bx, by), Offset(bx, by + vyPx), pal.amber.copy(alpha = 0.8f), 1.5f * d, 5.5f * d, alreadyScaled = true)
+            }
+            scope.drawArrow(Offset(bx, by), Offset(bx + vxPx, by + vyPx), pal.secondary, 2.2f * d, 7.5f * d, alreadyScaled = true)
         }
     }
 
@@ -216,13 +258,12 @@ val inclinedPlaneSpec = object : ExperimentSpec<InclinedState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: InclinedState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
         val deg = params.num("angle", 30.0)
         val rad = Math.toRadians(deg)
-        val baseLen = w * 0.72f
         val x0 = w * 0.14f
         val y0 = h * 0.82f
-        val rampLen = baseLen / cos(rad).toFloat().coerceAtLeast(0.4f)
-        val clampedLen = rampLen.coerceAtMost(w * 0.76f)
+        val clampedLen = min(w * 0.72f / cos(rad).toFloat().coerceAtLeast(0.45f), min(w * 0.76f, (y0 - 28f * d) / sin(rad).toFloat().coerceAtLeast(0.15f)))
         val topX = x0
         val topY = y0 - (clampedLen * sin(rad)).toFloat()
         val botX = x0 + (clampedLen * cos(rad)).toFloat()
@@ -236,36 +277,52 @@ val inclinedPlaneSpec = object : ExperimentSpec<InclinedState> {
         val tri = Path().apply { moveTo(x0, y0); lineTo(botX, y0); lineTo(topX, topY); close() }
         if (pal.illustrated) {
             scope.drawPath(tri, SceneMaterials.steelDark(pal.isDark))
-            // Wooden ramp surface strip along hypotenuse
-            scope.drawLine(SceneMaterials.woodFill(pal.isDark), Offset(topX, topY), Offset(botX, y0), 6f)
-            scope.drawPath(tri, SceneMaterials.steelHighlight(pal.isDark).copy(alpha = 0.5f), style = Stroke(2f))
-            // Angle label at base corner
-            scope.drawLabel("${fmt(deg, 0)}°", botX - 44f, y0 - 10f, pal.muted, 20f, mono = true)
+            scope.drawLine(SceneMaterials.woodFill(pal.isDark), Offset(topX, topY), Offset(botX, y0), 4.5f * d)
+            scope.drawPath(tri, SceneMaterials.steelHighlight(pal.isDark).copy(alpha = 0.55f), style = Stroke(1.6f * d))
         } else {
             scope.drawPath(tri, pal.surface)
-            scope.drawPath(tri, pal.axis, style = Stroke(2f))
+            scope.drawPath(tri, pal.axis, style = Stroke(2f * d))
+            // Right angle box at (x0, y0)
+            scope.drawRect(pal.axis, Offset(x0, y0 - 12f * d), Size(12f * d, 12f * d), style = Stroke(1.3f * d))
         }
+        // Angle arc at base corner
+        scope.drawAngleArc(Offset(botX, y0), 26f, 180f, deg.toFloat(), pal.amber, "${fmt(deg, 0)}°")
 
-        val frac = (state.s / 10.0).coerceIn(0.0, 0.90).toFloat()
+        val frac = (state.s / 10.0).coerceIn(0.0, 0.88).toFloat()
         val bx = topX + (botX - topX) * frac
         val by = topY + (y0 - topY) * frac
         val nx = sin(rad).toFloat()
         val ny = -cos(rad).toFloat()
-        val cx = bx + nx * 22f
-        val cy = by + ny * 22f
+        val tx = cos(rad).toFloat()
+        val ty = sin(rad).toFloat()
+        val crateH = 28f * d
+        val crateW = 38f * d
+        val cx = bx + nx * (crateH * 0.5f + 2f * d)
+        val cy = by + ny * (crateH * 0.5f + 2f * d)
 
         if (pal.illustrated) {
-            scope.drawWoodenCrate(Offset(cx, cy), 46f, 34f, deg.toFloat(), pal, "${fmt(params.num("mass", 5.0), 0)}kg")
+            scope.drawWoodenCrate(Offset(cx, cy), crateW, crateH, deg.toFloat(), pal, "${fmt(params.num("mass", 5.0), 0)}kg", alreadyScaled = true)
         } else {
             scope.rotate(deg.toFloat(), Offset(cx, cy)) {
-                drawRect(pal.primary, Offset(cx - 22f, cy - 16f), Size(44f, 32f))
+                drawRoundRect(pal.primary.copy(alpha = 0.22f), Offset(cx - crateW / 2f, cy - crateH / 2f), Size(crateW, crateH), CornerRadius(3f * d, 3f * d))
+                drawRoundRect(pal.primary, Offset(cx - crateW / 2f, cy - crateH / 2f), Size(crateW, crateH), CornerRadius(3f * d, 3f * d), style = Stroke(2f * d))
             }
+            scope.drawCircle(pal.text, 3f * d, Offset(cx, cy))
         }
-        // Force vectors
-        scope.drawArrow(Offset(cx, cy), Offset(cx, cy + 56f), pal.amber, 2.5f)
-        scope.drawArrow(Offset(cx, cy), Offset(cx + nx * 46f, cy + ny * 46f), pal.secondary, 2.5f)
-        scope.drawLabel("mg", cx + 8f, cy + 62f, pal.amber, 22f)
-        scope.drawLabel("N", cx + nx * 52f, cy + ny * 52f, pal.secondary, 22f)
+
+        // Crisp Free-Body Diagram force vectors (density-scaled!)
+        val fLen = 42f * d
+        val mgEnd = Offset(cx, cy + fLen)
+        val nEnd = Offset(cx + nx * fLen * cos(rad).toFloat(), cy + ny * fLen * cos(rad).toFloat())
+        val fEnd = Offset(cx - tx * (fLen * params.num("mu", 0.2).toFloat() * 1.1f).coerceAtLeast(12f * d), cy - ty * (fLen * params.num("mu", 0.2).toFloat() * 1.1f).coerceAtLeast(12f * d))
+        scope.drawArrow(Offset(cx, cy), mgEnd, pal.amber, 2.2f * d, 7f * d, alreadyScaled = true)
+        scope.drawArrow(Offset(cx, cy), nEnd, pal.secondary, 2.2f * d, 7f * d, alreadyScaled = true)
+        if (params.num("mu", 0.2) > 0.01) {
+            scope.drawArrow(Offset(cx, cy), fEnd, pal.red, 2f * d, 6.5f * d, alreadyScaled = true)
+            scope.drawCanvasTag("fs", fEnd.x - 6f * d, fEnd.y - 6f * d, pal.red, pal, Paint.Align.RIGHT)
+        }
+        scope.drawCanvasTag("mg", mgEnd.x + 8f * d, mgEnd.y, pal.amber, pal)
+        scope.drawCanvasTag("N", nEnd.x + 8f * d, nEnd.y, pal.secondary, pal)
     }
 
     override fun getReadouts(state: InclinedState, params: ParamsMap): List<ReadoutItem> {
@@ -325,46 +382,56 @@ val atwoodMachineSpec = object : ExperimentSpec<AtwoodState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: AtwoodState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
         val cx = w / 2f
-        val py = 74f
-        val r = 36f
-        val shift = (state.y * 55.0).toFloat().coerceIn(-86f, 86f)
+        val py = 54f * d
+        val r = 28f * d
+        val maxShift = (h * 0.22f)
+        val shift = ((state.y / 1.8) * maxShift).toFloat().coerceIn(-maxShift, maxShift)
         val leftY = h * 0.50f - shift
         val rightY = h * 0.50f + shift
+        val m1 = params.num("m1", 4.0)
+        val m2 = params.num("m2", 7.0)
 
         if (pal.illustrated) {
             scope.drawLabBenchBackdrop(pal, h * 0.90f)
-            // Ceiling beam
-            scope.drawRect(SceneMaterials.steelDark(pal.isDark), Offset(cx - 90f, 0f), Size(180f, 12f))
-            // Braided rope
-            scope.drawLine(SceneMaterials.woodHighlight(pal.isDark), Offset(cx - r, py), Offset(cx - r, leftY), 3f)
-            scope.drawLine(SceneMaterials.woodHighlight(pal.isDark), Offset(cx + r, py), Offset(cx + r, rightY), 3f)
-            scope.drawPulleyWheel(Offset(cx, py), r, state.y * 2.2, pal)
+            scope.drawRect(SceneMaterials.steelDark(pal.isDark), Offset(cx - 75f * d, 0f), Size(150f * d, 10f * d))
+            scope.drawLine(SceneMaterials.woodHighlight(pal.isDark), Offset(cx - r, py), Offset(cx - r, leftY), 2.5f * d)
+            scope.drawLine(SceneMaterials.woodHighlight(pal.isDark), Offset(cx + r, py), Offset(cx + r, rightY), 2.5f * d)
+            scope.drawPulleyWheel(Offset(cx, py), r, state.y * 2.2, pal, alreadyScaled = true)
 
-            // Slotted brass/steel hanging lab weights with hooks
             fun drawWeight(wx: Float, wy: Float, mass: Double, accent: Color, tag: String) {
-                val mw = (36f + mass.toFloat() * 1.1f).coerceAtMost(58f)
-                val mh = (34f + mass.toFloat() * 0.8f).coerceAtMost(50f)
-                scope.drawCircle(SceneMaterials.brassFill(pal.isDark), 5f, Offset(wx, wy), style = Stroke(2.2f))
-                scope.drawRoundRect(SceneMaterials.steelDark(pal.isDark), Offset(wx - mw / 2f, wy + 4f), Size(mw, mh), CornerRadius(5f, 5f))
-                scope.drawRect(accent, Offset(wx - mw / 2f + 2f, wy + 10f), Size(mw - 4f, 5f))
-                scope.drawRoundRect(SceneMaterials.steelHighlight(pal.isDark).copy(alpha = 0.6f), Offset(wx - mw / 2f, wy + 4f), Size(mw, mh), CornerRadius(5f, 5f), style = Stroke(1.6f))
-                scope.drawLabel("$tag ${fmt(mass, 0)}kg", wx, wy + mh * 0.68f, Color.White, 19f, Paint.Align.CENTER)
+                val mw = (32f + mass.toFloat() * 0.9f).coerceAtMost(50f) * d
+                val mh = (28f + mass.toFloat() * 0.65f).coerceAtMost(42f) * d
+                scope.drawCircle(SceneMaterials.brassFill(pal.isDark), 4.5f * d, Offset(wx, wy), style = Stroke(2f * d))
+                scope.drawRoundRect(SceneMaterials.steelDark(pal.isDark), Offset(wx - mw / 2f, wy + 3.5f * d), Size(mw, mh), CornerRadius(4.5f * d, 4.5f * d))
+                scope.drawRect(accent, Offset(wx - mw / 2f + 2f * d, wy + 8f * d), Size(mw - 4f * d, 4.5f * d))
+                scope.drawRoundRect(SceneMaterials.steelHighlight(pal.isDark).copy(alpha = 0.6f), Offset(wx - mw / 2f, wy + 3.5f * d), Size(mw, mh), CornerRadius(4.5f * d, 4.5f * d), style = Stroke(1.5f * d))
+                scope.drawLabel("$tag ${fmt(mass, 0)}kg", wx, wy + mh * 0.72f, Color.White, 10.5f * d, Paint.Align.CENTER, alreadyScaled = true)
             }
-            drawWeight(cx - r, leftY, params.num("m1", 4.0), pal.primary, "m₁")
-            drawWeight(cx + r, rightY, params.num("m2", 7.0), pal.secondary, "m₂")
+            drawWeight(cx - r, leftY, m1, pal.primary, "m₁")
+            drawWeight(cx + r, rightY, m2, pal.secondary, "m₂")
         } else {
             scope.drawGrid(pal)
-            scope.drawLine(pal.axis, Offset(cx, 0f), Offset(cx, py), 3f)
-            scope.drawLine(pal.text, Offset(cx - r, py), Offset(cx - r, leftY), 2.5f)
-            scope.drawLine(pal.text, Offset(cx + r, py), Offset(cx + r, rightY), 2.5f)
+            scope.drawLine(pal.axis, Offset(cx, 0f), Offset(cx, py), 2.5f * d)
+            scope.drawLine(pal.text, Offset(cx - r, py), Offset(cx - r, leftY), 2f * d)
+            scope.drawLine(pal.text, Offset(cx + r, py), Offset(cx + r, rightY), 2f * d)
             scope.drawCircle(pal.surface, r, Offset(cx, py))
-            scope.drawCircle(pal.axis, r, Offset(cx, py), style = Stroke(3f))
-            scope.drawCircle(pal.primary, 5f, Offset(cx, py))
-            scope.drawRect(pal.primary, Offset(cx - r - 22f, leftY), Size(44f, 40f))
-            scope.drawRect(pal.secondary, Offset(cx + r - 22f, rightY), Size(44f, 40f))
-            scope.drawLabel("m₁", cx - r, leftY + 26f, pal.bg, 24f, Paint.Align.CENTER)
-            scope.drawLabel("m₂", cx + r, rightY + 26f, pal.bg, 24f, Paint.Align.CENTER)
+            scope.drawCircle(pal.axis, r, Offset(cx, py), style = Stroke(2.2f * d))
+            scope.drawCircle(pal.primary, 4f * d, Offset(cx, py))
+            // Outlined technical mass blocks
+            val bw = 38f * d; val bh = 32f * d
+            scope.drawRoundRect(pal.primary.copy(alpha = 0.20f), Offset(cx - r - bw / 2f, leftY), Size(bw, bh), CornerRadius(4f * d, 4f * d))
+            scope.drawRoundRect(pal.primary, Offset(cx - r - bw / 2f, leftY), Size(bw, bh), CornerRadius(4f * d, 4f * d), style = Stroke(2f * d))
+            scope.drawRoundRect(pal.secondary.copy(alpha = 0.20f), Offset(cx + r - bw / 2f, rightY), Size(bw, bh), CornerRadius(4f * d, 4f * d))
+            scope.drawRoundRect(pal.secondary, Offset(cx + r - bw / 2f, rightY), Size(bw, bh), CornerRadius(4f * d, 4f * d), style = Stroke(2f * d))
+            scope.drawLabel("m₁", cx - r, leftY + bh * 0.62f, pal.primary, 11.5f * d, Paint.Align.CENTER, alreadyScaled = true)
+            scope.drawLabel("m₂", cx + r, rightY + bh * 0.62f, pal.secondary, 11.5f * d, Paint.Align.CENTER, alreadyScaled = true)
+            // Tension & gravity force arrows
+            scope.drawArrow(Offset(cx - r - bw * 0.72f, leftY + bh * 0.4f), Offset(cx - r - bw * 0.72f, leftY - 22f * d), pal.amber, 1.8f * d, 6f * d, alreadyScaled = true)
+            scope.drawArrow(Offset(cx + r + bw * 0.72f, rightY + bh * 0.4f), Offset(cx + r + bw * 0.72f, rightY - 22f * d), pal.amber, 1.8f * d, 6f * d, alreadyScaled = true)
+            scope.drawCanvasTag("T₁", cx - r - bw * 0.8f, leftY - 24f * d, pal.amber, pal, Paint.Align.RIGHT)
+            scope.drawCanvasTag("T₂", cx + r + bw * 0.8f, rightY - 24f * d, pal.amber, pal, Paint.Align.LEFT)
         }
     }
 
@@ -423,7 +490,7 @@ val collisionsMomentumSpec = object : ExperimentSpec<CollisionState> {
         state.x1 += state.v1 * dt
         state.x2 += state.v2 * dt
         if (state.flash > 0) state.flash = (state.flash - dt * 3.0).coerceAtLeast(0.0)
-        val rSum = 1.1
+        val rSum = 1.4
         if (state.x2 - state.x1 <= rSum && state.v1 > state.v2) {
             val u1 = state.v1
             val u2 = state.v2
@@ -432,45 +499,57 @@ val collisionsMomentumSpec = object : ExperimentSpec<CollisionState> {
             state.collided = true
             state.flash = 1.0
         }
-        if (state.x1 < -7.0) { state.x1 = -7.0; state.v1 = abs(state.v1) }
-        if (state.x2 > 7.0) { state.x2 = 7.0; state.v2 = -abs(state.v2) }
+        if (state.x1 < -6.8) { state.x1 = -6.8; state.v1 = abs(state.v1) }
+        if (state.x2 > 6.8) { state.x2 = 6.8; state.v2 = -abs(state.v2) }
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: CollisionState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
         val trackY = h * 0.68f
-        val scale = (w - 88f) / 15f
+        val scale = (w - 56f * d) / 15f
         val cx = w / 2f
         val p1 = cx + (state.x1 * scale).toFloat()
         val p2 = cx + (state.x2 * scale).toFloat()
-        val r1 = (16f + params.num("m1", 4.0).toFloat() * 1.1f).coerceAtMost(32f)
-        val r2 = (16f + params.num("m2", 6.0).toFloat() * 1.1f).coerceAtMost(32f)
+        val r1 = (14f + params.num("m1", 4.0).toFloat() * 0.8f).coerceAtMost(26f) * d
+        val r2 = (14f + params.num("m2", 6.0).toFloat() * 0.8f).coerceAtMost(26f) * d
 
         if (pal.illustrated) {
-            scope.drawLabBenchBackdrop(pal, trackY + 14f)
-            // Air-track metal rail with bumpers & scale ticks
-            scope.drawRoundRect(SceneMaterials.steelFill(pal.isDark), Offset(20f, trackY), Size(w - 40f, 14f), CornerRadius(4f, 4f))
-            scope.drawRect(SceneMaterials.steelDark(pal.isDark), Offset(18f, trackY - 26f), Size(8f, 36f))
-            scope.drawRect(SceneMaterials.steelDark(pal.isDark), Offset(w - 26f, trackY - 26f), Size(8f, 36f))
+            scope.drawLabBenchBackdrop(pal, trackY + 12f * d)
+            scope.drawRoundRect(SceneMaterials.steelFill(pal.isDark), Offset(14f * d, trackY), Size(w - 28f * d, 12f * d), CornerRadius(3.5f * d, 3.5f * d))
+            scope.drawRect(SceneMaterials.steelDark(pal.isDark), Offset(12f * d, trackY - 22f * d), Size(6f * d, 32f * d))
+            scope.drawRect(SceneMaterials.steelDark(pal.isDark), Offset(w - 18f * d, trackY - 22f * d), Size(6f * d, 32f * d))
             for (k in 0..14) {
-                val tx = 34f + k * (w - 68f) / 14f
-                scope.drawLine(pal.bg.copy(alpha = 0.5f), Offset(tx, trackY + 2f), Offset(tx, trackY + 9f), 1.2f)
+                val tx = 24f * d + k * (w - 48f * d) / 14f
+                scope.drawLine(pal.bg.copy(alpha = 0.55f), Offset(tx, trackY + 2f * d), Offset(tx, trackY + 8f * d), 1.1f * d)
             }
-            scope.drawShadedBall(Offset(p1, trackY - r1), r1, pal.primary)
-            scope.drawShadedBall(Offset(p2, trackY - r2), r2, pal.secondary)
-            scope.drawLabel("${fmt(params.num("m1", 4.0), 0)}kg", p1, trackY - r1 + 6f, Color.White, 18f, Paint.Align.CENTER)
-            scope.drawLabel("${fmt(params.num("m2", 6.0), 0)}kg", p2, trackY - r2 + 6f, Color.White, 18f, Paint.Align.CENTER)
+            scope.drawShadedBall(Offset(p1, trackY - r1), r1, pal.primary, alreadyScaled = true)
+            scope.drawShadedBall(Offset(p2, trackY - r2), r2, pal.secondary, alreadyScaled = true)
+            scope.drawLabel("${fmt(params.num("m1", 4.0), 0)}kg", p1, trackY - r1 + 4f * d, Color.White, 10f * d, Paint.Align.CENTER, alreadyScaled = true)
+            scope.drawLabel("${fmt(params.num("m2", 6.0), 0)}kg", p2, trackY - r2 + 4f * d, Color.White, 10f * d, Paint.Align.CENTER, alreadyScaled = true)
             if (state.flash > 0.05) {
                 val mx = (p1 + p2) / 2f
-                scope.drawCircle(pal.amber.copy(alpha = state.flash.toFloat()), (10f + (1f - state.flash.toFloat()) * 22f), Offset(mx, trackY - min(r1, r2)), style = Stroke(2.5f))
+                scope.drawCircle(pal.amber.copy(alpha = state.flash.toFloat()), (10f + (1f - state.flash.toFloat()) * 20f) * d, Offset(mx, trackY - min(r1, r2)), style = Stroke(2.2f * d))
             }
         } else {
             scope.drawGrid(pal)
-            scope.drawLine(pal.axis, Offset(24f, trackY), Offset(w - 24f, trackY), 2f)
-            scope.drawCircle(pal.primary, r1, Offset(p1, trackY - r1))
-            scope.drawCircle(pal.secondary, r2, Offset(p2, trackY - r2))
+            scope.drawLine(pal.axis, Offset(16f * d, trackY), Offset(w - 16f * d, trackY), 2f * d)
+            for (xTick in -6..6 step 2) {
+                val tx = cx + xTick * scale
+                scope.drawLine(pal.axis, Offset(tx, trackY - 3f * d), Offset(tx, trackY + 4f * d), 1.2f * d)
+                scope.drawLabel("${xTick}m", tx, trackY + 15f * d, pal.muted, 9.5f * d, Paint.Align.CENTER, mono = true, alreadyScaled = true)
+            }
+            scope.drawCircle(pal.primary.copy(alpha = 0.22f), r1, Offset(p1, trackY - r1))
+            scope.drawCircle(pal.primary, r1, Offset(p1, trackY - r1), style = Stroke(2.2f * d))
+            scope.drawCircle(pal.secondary.copy(alpha = 0.22f), r2, Offset(p2, trackY - r2))
+            scope.drawCircle(pal.secondary, r2, Offset(p2, trackY - r2), style = Stroke(2.2f * d))
+            scope.drawLabel("m₁", p1, trackY - r1 + 4f * d, pal.primary, 11f * d, Paint.Align.CENTER, alreadyScaled = true)
+            scope.drawLabel("m₂", p2, trackY - r2 + 4f * d, pal.secondary, 11f * d, Paint.Align.CENTER, alreadyScaled = true)
         }
-        scope.drawArrow(Offset(p1, trackY - 78f), Offset(p1 + (state.v1 * 10).toFloat(), trackY - 78f), pal.primary, 2.5f)
-        scope.drawArrow(Offset(p2, trackY - 78f), Offset(p2 + (state.v2 * 10).toFloat(), trackY - 78f), pal.secondary, 2.5f)
+        val arrowY = trackY - max(r1, r2) * 2f - 18f * d
+        scope.drawArrow(Offset(p1, arrowY), Offset(p1 + (state.v1 * 6.5f * d).toFloat(), arrowY), pal.primary, 2.2f * d, 7f * d, alreadyScaled = true)
+        scope.drawArrow(Offset(p2, arrowY), Offset(p2 + (state.v2 * 6.5f * d).toFloat(), arrowY), pal.secondary, 2.2f * d, 7f * d, alreadyScaled = true)
+        scope.drawCanvasTag("v₁=${fmt(state.v1, 1)}", p1, arrowY - 14f * d, pal.primary, pal, Paint.Align.CENTER)
+        scope.drawCanvasTag("v₂=${fmt(state.v2, 1)}", p2, arrowY - 14f * d, pal.secondary, pal, Paint.Align.CENTER)
     }
 
     override fun getReadouts(state: CollisionState, params: ParamsMap): List<ReadoutItem> {
@@ -555,6 +634,7 @@ val pendulumLabSpec = object : ExperimentSpec<PendulumState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: PendulumState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
         val cx = w / 2f
         val cy = h * 0.34f
         val scale = min(w, h) * 0.17f
@@ -564,22 +644,24 @@ val pendulumLabSpec = object : ExperimentSpec<PendulumState> {
 
         if (pal.illustrated) {
             scope.drawLabBenchBackdrop(pal, h * 0.90f)
-            // Wooden laboratory pendulum stand / protractor arc
-            scope.drawLine(SceneMaterials.steelFill(pal.isDark), Offset(cx, cy), Offset(cx, cy - 36f), 4f)
-            scope.drawRoundRect(SceneMaterials.woodFill(pal.isDark), Offset(cx - 56f, cy - 44f), Size(112f, 12f), CornerRadius(4f, 4f))
-            // Protractor markings around pivot
+            scope.drawLine(SceneMaterials.steelFill(pal.isDark), Offset(cx, cy), Offset(cx, cy - 28f * d), 3.5f * d)
+            scope.drawRoundRect(SceneMaterials.woodFill(pal.isDark), Offset(cx - 48f * d, cy - 35f * d), Size(96f * d, 10f * d), CornerRadius(3.5f * d, 3.5f * d))
             scope.drawArc(
-                color = pal.muted.copy(alpha = 0.35f),
+                color = pal.muted.copy(alpha = 0.4f),
                 startAngle = 20f,
                 sweepAngle = 140f,
                 useCenter = false,
-                topLeft = Offset(cx - 46f, cy - 46f),
-                size = Size(92f, 92f),
-                style = Stroke(1.5f)
+                topLeft = Offset(cx - 34f * d, cy - 34f * d),
+                size = Size(68f * d, 68f * d),
+                style = Stroke(1.3f * d)
             )
-            scope.drawDashedLine(Offset(cx, cy), Offset(cx, cy + 70f), pal.muted.copy(alpha = 0.3f))
+            scope.drawDashedLine(Offset(cx, cy), Offset(cx, cy + 56f * d), pal.muted.copy(alpha = 0.35f), 1.2f * d, 5f * d, 4f * d, alreadyScaled = true)
         } else {
             scope.drawGrid(pal)
+            scope.drawDashedLine(Offset(cx, cy), Offset(cx, cy + (l1 * scale).toFloat()), pal.muted.copy(alpha = 0.5f), 1.2f * d, 5f * d, 4f * d, alreadyScaled = true)
+            scope.drawLine(pal.axis, Offset(cx - 34f * d, cy), Offset(cx + 34f * d, cy), 2.5f * d)
+            val th1Deg = Math.toDegrees(state.th1).toFloat().coerceIn(-160f, 160f)
+            scope.drawAngleArc(Offset(cx, cy), 24f, 90f, -th1Deg, pal.amber, "${fmt(abs(th1Deg.toDouble()), 0)}°")
         }
 
         if (state.trail.size > 1) {
@@ -589,29 +671,31 @@ val pendulumLabSpec = object : ExperimentSpec<PendulumState> {
                 val sy = cy + ty * scale
                 if (i == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
             }
-            scope.drawPath(path, pal.secondary.copy(alpha = 0.65f), style = Stroke(2.2f))
+            scope.drawPath(path, pal.secondary.copy(alpha = 0.72f), style = Stroke(2f * d))
         }
 
         val x1 = cx + (l1 * sin(state.th1) * scale).toFloat()
         val y1 = cy + (l1 * cos(state.th1) * scale).toFloat()
-        scope.drawLine(if (pal.illustrated) SceneMaterials.steelHighlight(pal.isDark) else pal.text, Offset(cx, cy), Offset(x1, y1), if (pal.illustrated) 3.5f else 2.5f)
+        scope.drawLine(if (pal.illustrated) SceneMaterials.steelHighlight(pal.isDark) else pal.text, Offset(cx, cy), Offset(x1, y1), 2.4f * d)
 
         if (isDouble) {
             val x2 = x1 + (l2 * sin(state.th2) * scale).toFloat()
             val y2 = y1 + (l2 * cos(state.th2) * scale).toFloat()
-            scope.drawLine(if (pal.illustrated) SceneMaterials.steelHighlight(pal.isDark) else pal.text, Offset(x1, y1), Offset(x2, y2), if (pal.illustrated) 3.5f else 2.5f)
+            scope.drawLine(if (pal.illustrated) SceneMaterials.steelHighlight(pal.isDark) else pal.text, Offset(x1, y1), Offset(x2, y2), 2.4f * d)
             if (pal.illustrated) {
-                scope.drawShadedBall(Offset(x2, y2), 13f, pal.secondary)
+                scope.drawShadedBall(Offset(x2, y2), 10f * d, pal.secondary, alreadyScaled = true)
             } else {
-                scope.drawCircle(pal.secondary, 11f, Offset(x2, y2))
+                scope.drawCircle(pal.secondary.copy(alpha = 0.25f), 9f * d, Offset(x2, y2))
+                scope.drawCircle(pal.secondary, 9f * d, Offset(x2, y2), style = Stroke(2.2f * d))
             }
         }
         if (pal.illustrated) {
-            scope.drawShadedBall(Offset(x1, y1), 13f, SceneMaterials.brassFill(pal.isDark))
-            scope.drawCircle(SceneMaterials.brassFill(pal.isDark), 6f, Offset(cx, cy))
+            scope.drawShadedBall(Offset(x1, y1), 10f * d, SceneMaterials.brassFill(pal.isDark), alreadyScaled = true)
+            scope.drawCircle(SceneMaterials.brassFill(pal.isDark), 5f * d, Offset(cx, cy))
         } else {
-            scope.drawCircle(pal.axis, 5f, Offset(cx, cy))
-            scope.drawCircle(pal.primary, 11f, Offset(x1, y1))
+            scope.drawCircle(pal.axis, 4.5f * d, Offset(cx, cy))
+            scope.drawCircle(pal.primary.copy(alpha = 0.25f), 9f * d, Offset(x1, y1))
+            scope.drawCircle(pal.primary, 9f * d, Offset(x1, y1), style = Stroke(2.2f * d))
         }
     }
 
@@ -671,34 +755,45 @@ val springMassShmSpec = object : ExperimentSpec<SpringState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: SpringState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
         val cy = h * 0.56f
-        val wallX = 40f
+        val wallX = 28f * d
         val eqX = w * 0.54f
-        val bx = (eqX + state.x * 58.0).toFloat().coerceIn(wallX + 66f, w - 52f)
+        val boxHalf = 22f * d
+        val pxPerM = (w * 0.22f)
+        val bx = (eqX + state.x * pxPerM).toFloat().coerceIn(wallX + 46f * d, w - 34f * d)
 
         if (pal.illustrated) {
-            scope.drawLabBenchBackdrop(pal, cy + 28f)
-            // Concrete/steel fixed wall block with diagonal hatch
-            scope.drawRect(SceneMaterials.steelDark(pal.isDark), Offset(12f, cy - 72f), Size(28f, 100f))
+            scope.drawLabBenchBackdrop(pal, cy + boxHalf + 6f * d)
+            scope.drawRect(SceneMaterials.steelDark(pal.isDark), Offset(8f * d, cy - 52f * d), Size(20f * d, 80f * d))
             for (k in 0..6) {
-                scope.drawLine(SceneMaterials.steelHighlight(pal.isDark).copy(alpha = 0.4f), Offset(16f, cy - 64f + k * 14f), Offset(36f, cy - 54f + k * 14f), 1.4f)
+                scope.drawLine(SceneMaterials.steelHighlight(pal.isDark).copy(alpha = 0.45f), Offset(11f * d, cy - 46f * d + k * 11f * d), Offset(25f * d, cy - 38f * d + k * 11f * d), 1.3f * d)
             }
-            // Linear ruler under mass
-            scope.drawDashedLine(Offset(eqX, cy - 66f), Offset(eqX, cy + 28f), pal.muted)
-            scope.drawSpring(Offset(wallX, cy), Offset(bx - 26f, cy), 12, 16f, SceneMaterials.steelHighlight(pal.isDark), 3f)
-            // Mass block on small rollers
-            scope.drawWoodenCrate(Offset(bx, cy - 2f), 52f, 44f, 0f, pal, "${fmt(params.num("m", 2.0), 1)}kg")
-            scope.drawCircle(SceneMaterials.brassFill(pal.isDark), 5f, Offset(bx - 16f, cy + 23f))
-            scope.drawCircle(SceneMaterials.brassFill(pal.isDark), 5f, Offset(bx + 16f, cy + 23f))
-            scope.drawLabel("x = 0", eqX, cy + 50f, pal.muted, 20f, Paint.Align.CENTER, mono = true)
+            scope.drawDashedLine(Offset(eqX, cy - 48f * d), Offset(eqX, cy + boxHalf + 6f * d), pal.muted, 1.2f * d, 5f * d, 4f * d, alreadyScaled = true)
+            scope.drawSpring(Offset(wallX, cy), Offset(bx - boxHalf, cy), 12, 12f * d, SceneMaterials.steelHighlight(pal.isDark), 2.3f * d, alreadyScaled = true)
+            scope.drawWoodenCrate(Offset(bx, cy), boxHalf * 2f, boxHalf * 1.8f, 0f, pal, "${fmt(params.num("m", 2.0), 1)}kg", alreadyScaled = true)
+            scope.drawCircle(SceneMaterials.brassFill(pal.isDark), 4.5f * d, Offset(bx - 12f * d, cy + boxHalf + 1.5f * d))
+            scope.drawCircle(SceneMaterials.brassFill(pal.isDark), 4.5f * d, Offset(bx + 12f * d, cy + boxHalf + 1.5f * d))
         } else {
             scope.drawGrid(pal)
-            scope.drawLine(pal.axis, Offset(wallX, cy - 60f), Offset(wallX, cy + 60f), 4f)
-            scope.drawDashedLine(Offset(eqX, cy - 70f), Offset(eqX, cy + 70f), pal.muted)
-            scope.drawSpring(Offset(wallX, cy), Offset(bx - 24f, cy), 12, 16f, pal.secondary, 2.5f)
-            scope.drawRect(pal.primary, Offset(bx - 24f, cy - 24f), Size(48f, 48f))
-            scope.drawLabel("x = 0", eqX, cy + 88f, pal.muted, 22f, Paint.Align.CENTER, mono = true)
+            scope.drawLine(pal.axis, Offset(wallX, cy - 46f * d), Offset(wallX, cy + 46f * d), 3f * d)
+            for (k in -3..3) {
+                scope.drawLine(pal.axis, Offset(wallX - 9f * d, cy + k * 12f * d + 6f * d), Offset(wallX, cy + k * 12f * d), 1.3f * d)
+            }
+            scope.drawLine(pal.axis, Offset(wallX, cy + boxHalf + 6f * d), Offset(w - 16f * d, cy + boxHalf + 6f * d), 1.5f * d)
+            scope.drawDashedLine(Offset(eqX, cy - 52f * d), Offset(eqX, cy + boxHalf + 16f * d), pal.muted, 1.3f * d, 5f * d, 4f * d, alreadyScaled = true)
+            scope.drawSpring(Offset(wallX, cy), Offset(bx - boxHalf, cy), 12, 11f * d, pal.secondary, 2f * d, alreadyScaled = true)
+            scope.drawRoundRect(pal.primary.copy(alpha = 0.22f), Offset(bx - boxHalf, cy - boxHalf), Size(boxHalf * 2f, boxHalf * 2f), CornerRadius(4f * d, 4f * d))
+            scope.drawRoundRect(pal.primary, Offset(bx - boxHalf, cy - boxHalf), Size(boxHalf * 2f, boxHalf * 2f), CornerRadius(4f * d, 4f * d), style = Stroke(2.2f * d))
+            scope.drawLabel("m", bx, cy + 4f * d, pal.primary, 12f * d, Paint.Align.CENTER, alreadyScaled = true)
         }
+        // Restoring force arrow F = -kx
+        val fPx = (-state.x * 26f * d).toFloat().coerceIn(-56f * d, 56f * d)
+        if (abs(fPx) > 6f * d) {
+            scope.drawArrow(Offset(bx, cy - boxHalf - 12f * d), Offset(bx + fPx, cy - boxHalf - 12f * d), pal.amber, 2f * d, 6.5f * d, alreadyScaled = true)
+            scope.drawCanvasTag("F = -kx", bx + fPx * 0.5f, cy - boxHalf - 26f * d, pal.amber, pal, Paint.Align.CENTER)
+        }
+        scope.drawCanvasTag("x = 0", eqX, cy + boxHalf + 24f * d, pal.muted, pal, Paint.Align.CENTER)
     }
 
     override fun getReadouts(state: SpringState, params: ParamsMap): List<ReadoutItem> {
@@ -754,49 +849,49 @@ val rotationalMotionSpec = object : ExperimentSpec<RotationState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: RotationState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
+        val finX = w - 26f * d
         if (pal.illustrated) {
             scope.drawLabBenchBackdrop(pal, h * 0.92f)
-            // Finish line bar
-            val finX = w - 42f
-            scope.drawDashedLine(Offset(finX, 24f), Offset(finX, h * 0.90f), pal.amber, 2f)
+            scope.drawDashedLine(Offset(finX, 16f * d), Offset(finX, h * 0.90f), pal.amber, 2f * d, 6f * d, 4f * d, alreadyScaled = true)
         } else {
             scope.drawGrid(pal)
+            scope.drawDashedLine(Offset(finX, 14f * d), Offset(finX, h - 14f * d), pal.amber, 1.5f * d, 5f * d, 4f * d, alreadyScaled = true)
         }
 
         val lanes = listOf(
-            Triple("Küre (2/5)", state.sSphere, pal.primary),
-            Triple("Disk (1/2)", state.sDisk, SceneMaterials.brassFill(pal.isDark)),
-            Triple("Halka (1)", state.sRing, pal.secondary)
+            Triple("Küre  I = 2/5 mR²", state.sSphere, pal.primary),
+            Triple("Disk  I = 1/2 mR²", state.sDisk, SceneMaterials.brassFill(pal.isDark)),
+            Triple("Halka  I = mR²", state.sRing, pal.secondary)
         )
+        val r = 15f * d
         lanes.forEachIndexed { idx, (name, dist, col) ->
-            val y = h * (0.26f + idx * 0.26f)
+            val y = h * (0.25f + idx * 0.27f)
             if (pal.illustrated) {
-                scope.drawRoundRect(SceneMaterials.woodFill(pal.isDark), Offset(32f, y + 18f), Size(w - 64f, 8f), CornerRadius(3f, 3f))
+                scope.drawRoundRect(SceneMaterials.woodFill(pal.isDark), Offset(20f * d, y + r), Size(w - 40f * d, 6f * d), CornerRadius(3f * d, 3f * d))
             } else {
-                scope.drawLine(pal.axis, Offset(40f, y + 20f), Offset(w - 36f, y + 20f), 2f)
+                scope.drawLine(pal.axis, Offset(20f * d, y + r), Offset(w - 20f * d, y + r), 1.8f * d)
             }
-            val x = 56f + ((dist / 12.0) * (w - 110f)).toFloat()
-            val r = 18f
+            val x = 36f * d + ((dist / 12.0) * (finX - 52f * d)).toFloat()
             val angle = dist * 2.5
             if (pal.illustrated) {
                 when (idx) {
-                    0 -> scope.drawShadedBall(Offset(x, y), r, col)
+                    0 -> scope.drawShadedBall(Offset(x, y), r, col, alreadyScaled = true)
                     1 -> {
                         scope.drawCircle(col, r, Offset(x, y))
-                        scope.drawCircle(SceneMaterials.brassDark(pal.isDark), r, Offset(x, y), style = Stroke(2.2f))
+                        scope.drawCircle(SceneMaterials.brassDark(pal.isDark), r, Offset(x, y), style = Stroke(2f * d))
                     }
                     else -> {
-                        scope.drawCircle(col, r, Offset(x, y), style = Stroke(6f))
-                        scope.drawCircle(Color.Black.copy(alpha = 0.25f), r + 2f, Offset(x, y), style = Stroke(1.2f))
+                        scope.drawCircle(col, r, Offset(x, y), style = Stroke(4.8f * d))
                     }
                 }
-                scope.drawLine(Color.White.copy(alpha = 0.85f), Offset(x, y), Offset(x + (cos(angle) * r * 0.85f).toFloat(), y + (sin(angle) * r * 0.85f).toFloat()), 2.4f)
+                scope.drawLine(Color.White.copy(alpha = 0.9f), Offset(x, y), Offset(x + (cos(angle) * r * 0.85f).toFloat(), y + (sin(angle) * r * 0.85f).toFloat()), 2.2f * d)
             } else {
-                scope.drawCircle(col, r, Offset(x, y), style = if (idx == 2) Stroke(4f) else Stroke(18f))
-                scope.drawCircle(col, r, Offset(x, y), style = Stroke(2.5f))
-                scope.drawLine(pal.bg, Offset(x, y), Offset(x + (cos(angle) * r).toFloat(), y + (sin(angle) * r).toFloat()), 2.5f)
+                scope.drawCircle(col.copy(alpha = if (idx == 2) 0f else 0.22f), r, Offset(x, y))
+                scope.drawCircle(col, r, Offset(x, y), style = Stroke(if (idx == 2) 4f * d else 2.2f * d))
+                scope.drawLine(col, Offset(x, y), Offset(x + (cos(angle) * r).toFloat(), y + (sin(angle) * r).toFloat()), 2f * d)
             }
-            scope.drawLabel(name, 42f, y - 24f, pal.muted, 21f)
+            scope.drawLabel(name, 24f * d, y - r - 6f * d, pal.muted, 10.5f * d, mono = true, alreadyScaled = true)
         }
     }
 
@@ -855,13 +950,13 @@ val keplerOrbitsSpec = object : ExperimentSpec<KeplerState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: KeplerState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
         val cx = w / 2f
         val cy = h / 2f
         val scale = min(w, h) * 0.14f
 
         if (pal.illustrated) {
             scope.drawSpaceBackdrop(pal)
-            // Swept area wedge over last 18 points
             if (state.trail.size > 18) {
                 val wedge = Path().apply {
                     moveTo(cx, cy)
@@ -871,10 +966,11 @@ val keplerOrbitsSpec = object : ExperimentSpec<KeplerState> {
                     }
                     close()
                 }
-                scope.drawPath(wedge, pal.primary.copy(alpha = 0.18f))
+                scope.drawPath(wedge, pal.primary.copy(alpha = 0.20f))
             }
         } else {
             scope.drawGrid(pal)
+            scope.drawAxes(pal, cx, cy)
         }
 
         if (state.trail.size > 1) {
@@ -884,22 +980,26 @@ val keplerOrbitsSpec = object : ExperimentSpec<KeplerState> {
                 val sy = cy - (py * scale).toFloat()
                 if (i == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
             }
-            scope.drawPath(path, pal.primary.copy(alpha = 0.75f), style = Stroke(2.2f))
+            scope.drawPath(path, pal.primary.copy(alpha = 0.80f), style = Stroke(2.2f * d))
         }
         val px = cx + (state.x * scale).toFloat()
         val py = cy - (state.y * scale).toFloat()
-        scope.drawLine(pal.muted.copy(alpha = 0.4f), Offset(cx, cy), Offset(px, py), 1.5f)
+        scope.drawDashedLine(Offset(cx, cy), Offset(px, py), pal.muted.copy(alpha = 0.55f), 1.3f * d, 5f * d, 4f * d, alreadyScaled = true)
 
         if (pal.illustrated) {
-            scope.drawStarCorona(Offset(cx, cy), 15f)
-            scope.drawShadedBall(Offset(px, py), 10f, pal.primary)
-            // Subtle planetary ring
-            scope.drawOval(pal.secondary.copy(alpha = 0.65f), Offset(px - 16f, py - 4f), Size(32f, 8f), style = Stroke(1.6f))
+            scope.drawStarCorona(Offset(cx, cy), 14f * d, alreadyScaled = true)
+            scope.drawShadedBall(Offset(px, py), 8.5f * d, pal.primary, alreadyScaled = true)
+            scope.drawOval(pal.secondary.copy(alpha = 0.7f), Offset(px - 14f * d, py - 3.5f * d), Size(28f * d, 7f * d), style = Stroke(1.5f * d))
         } else {
-            scope.drawCircle(pal.amber, 14f, Offset(cx, cy))
-            scope.drawCircle(pal.primary, 8f, Offset(px, py))
+            scope.drawCircle(pal.amber.copy(alpha = 0.25f), 11f * d, Offset(cx, cy))
+            scope.drawCircle(pal.amber, 11f * d, Offset(cx, cy), style = Stroke(2f * d))
+            scope.drawCircle(pal.primary, 6.5f * d, Offset(px, py))
+            // Radial gravity vector toward star
+            val dx = cx - px; val dy = cy - py
+            val dist = hypot(dx, dy).coerceAtLeast(1f)
+            scope.drawArrow(Offset(px, py), Offset(px + dx / dist * 26f * d, py + dy / dist * 26f * d), pal.amber, 1.8f * d, 6f * d, alreadyScaled = true)
         }
-        scope.drawArrow(Offset(px, py), Offset(px + (state.vx * 22).toFloat(), py - (state.vy * 22).toFloat()), pal.secondary, 2f)
+        scope.drawArrow(Offset(px, py), Offset(px + (state.vx * 16f * d).toFloat(), py - (state.vy * 16f * d).toFloat()), pal.secondary, 2f * d, 6.5f * d, alreadyScaled = true)
     }
 
     override fun getReadouts(state: KeplerState, params: ParamsMap): List<ReadoutItem> {
