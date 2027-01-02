@@ -18,6 +18,7 @@ import com.minevra.physics.data.UpdateChecker
 import com.minevra.physics.model.AccentChoice
 import com.minevra.physics.model.AppLang
 import com.minevra.physics.model.ExperimentMeta
+import com.minevra.physics.model.RenderStyle
 import com.minevra.physics.model.ThemeMode
 import com.minevra.physics.ui.CatalogScreen
 import com.minevra.physics.ui.ExperimentScreen
@@ -40,6 +41,10 @@ class MainActivity : ComponentActivity() {
             var accentChoice by remember {
                 val saved = prefs.getString("accent", AccentChoice.GREEN.key)
                 mutableStateOf(AccentChoice.entries.firstOrNull { it.key == saved } ?: AccentChoice.GREEN)
+            }
+            var renderStyle by remember {
+                val saved = prefs.getString("render_style", RenderStyle.ILLUSTRATED.key)
+                mutableStateOf(RenderStyle.entries.firstOrNull { it.key == saved } ?: RenderStyle.ILLUSTRATED)
             }
             var lang by remember {
                 val saved = prefs.getString("lang", AppLang.TR.code)
@@ -74,7 +79,11 @@ class MainActivity : ComponentActivity() {
                 activeExperiment = null
             }
 
-            MinevraPhysicsTheme(themeMode = themeMode, accentChoice = accentChoice) {
+            MinevraPhysicsTheme(
+                themeMode = themeMode,
+                accentChoice = accentChoice,
+                renderStyle = renderStyle
+            ) {
                 val exp = activeExperiment
                 if (exp == null) {
                     CatalogScreen(
@@ -106,6 +115,7 @@ class MainActivity : ComponentActivity() {
                     SettingsSheet(
                         themeMode = themeMode,
                         accentChoice = accentChoice,
+                        renderStyle = renderStyle,
                         lang = lang,
                         onThemeChange = {
                             themeMode = it
@@ -114,6 +124,10 @@ class MainActivity : ComponentActivity() {
                         onAccentChange = {
                             accentChoice = it
                             prefs.edit().putString("accent", it.key).apply()
+                        },
+                        onRenderStyleChange = {
+                            renderStyle = it
+                            prefs.edit().putString("render_style", it.key).apply()
                         },
                         onLangChange = {
                             lang = it

@@ -33,7 +33,7 @@ data class AppColors(
     val red: Color,
     val isDark: Boolean
 ) {
-    fun toCanvasPalette(): CanvasPalette = CanvasPalette(
+    fun toCanvasPalette(illustrated: Boolean = true): CanvasPalette = CanvasPalette(
         bg = if (isDark) Color(0xFF101010) else Color(0xFFFAFAFA),
         surface = surface,
         grid = if (isDark) Color(0xFF222222) else Color(0xFFE6E6E6),
@@ -44,12 +44,17 @@ data class AppColors(
         secondary = accentSecondary,
         amber = amber,
         red = red,
-        isDark = isDark
+        isDark = isDark,
+        illustrated = illustrated
     )
 }
 
 val LocalAppColors = staticCompositionLocalOf {
     buildAppColors(isDark = true, accent = AccentChoice.GREEN)
+}
+
+val LocalRenderStyle = staticCompositionLocalOf {
+    com.minevra.physics.model.RenderStyle.ILLUSTRATED
 }
 
 fun buildAppColors(isDark: Boolean, accent: AccentChoice): AppColors {
@@ -104,6 +109,7 @@ private val AppTypography = Typography(
 fun MinevraPhysicsTheme(
     themeMode: ThemeMode,
     accentChoice: AccentChoice,
+    renderStyle: com.minevra.physics.model.RenderStyle = com.minevra.physics.model.RenderStyle.ILLUSTRATED,
     content: @Composable () -> Unit
 ) {
     val isDark = when (themeMode) {
@@ -143,7 +149,10 @@ fun MinevraPhysicsTheme(
         )
     }
 
-    CompositionLocalProvider(LocalAppColors provides colors) {
+    CompositionLocalProvider(
+        LocalAppColors provides colors,
+        LocalRenderStyle provides renderStyle
+    ) {
         MaterialTheme(
             colorScheme = m3Scheme,
             typography = AppTypography,

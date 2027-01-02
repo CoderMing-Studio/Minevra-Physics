@@ -91,7 +91,8 @@ private fun <S> ExperimentScreenBody(
     onBack: () -> Unit
 ) {
     val colors = LocalAppColors.current
-    val pal = colors.toCanvasPalette()
+    val renderStyle = LocalRenderStyle.current
+    val pal = colors.toCanvasPalette(illustrated = renderStyle == com.minevra.physics.model.RenderStyle.ILLUSTRATED)
 
     var params by remember(meta.id) { mutableStateOf(ParamsMap(spec.defaultParams)) }
     var simState by remember(meta.id) { mutableStateOf(spec.initState(ParamsMap(spec.defaultParams))) }

@@ -1,6 +1,8 @@
 package com.minevra.physics.experiments.part2
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -8,7 +10,7 @@ import com.minevra.physics.model.*
 import com.minevra.physics.ui.*
 import kotlin.math.*
 
-// 68. 2D Wind Tunnel (Vortex Shedding / Potential + Karman Wake)
+// 68. 2D Wind Tunnel (Aerodynamic Duct + Intake Louvers + Steel Cylinder)
 class WindTunnelState(var t: Double = 0.0)
 
 val lbmWindTunnelSpec = object : ExperimentSpec<WindTunnelState> {
@@ -28,18 +30,27 @@ val lbmWindTunnelSpec = object : ExperimentSpec<WindTunnelState> {
     override fun step(state: WindTunnelState, params: ParamsMap, dt: Double) { state.t += dt }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: WindTunnelState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
         val u0 = params.num("u0", 2.0)
         val re = params.num("re", 120.0)
-        val cylX = w * 0.28f; val cylY = h * 0.50f; val rad = min(w, h) * 0.11f
+        val cylX = w * 0.30f; val cylY = h * 0.50f; val rad = min(w, h) * 0.11f
         val wakeAmp = ((re - 40.0) / 160.0).coerceIn(0.0, 1.0) * 26.0
 
+        if (pal.illustrated) {
+            scope.drawInstrumentBackdrop(pal, "AERODYNAMIC WIND TUNNEL")
+            // Top & bottom metallic wind-tunnel duct walls + intake honeycomb vanes on left
+            scope.drawRect(SceneMaterials.steelDark(pal.isDark), Offset(12f, 36f), Size(w - 24f, 8f))
+            scope.drawRect(SceneMaterials.steelDark(pal.isDark), Offset(12f, h - 28f), Size(w - 24f, 8f))
+            scope.drawRect(SceneMaterials.steelFill(pal.isDark).copy(alpha = 0.45f), Offset(12f, 44f), Size(14f, h - 72f))
+        } else {
+            scope.drawGrid(pal)
+        }
+
         for (lane in -4..4) {
-            val yBase = cylY + lane * (h * 0.085f)
+            val yBase = cylY + lane * (h * 0.080f)
             val path = Path()
             val n = 72
             for (i in 0..n) {
-                val x = (i.toFloat() / n) * w
+                val x = (if (pal.illustrated) 26f else 0f) + (i.toFloat() / n) * (w - (if (pal.illustrated) 38f else 0f))
                 val dx = x - cylX; val dy = yBase - cylY
                 val r2 = (dx * dx + dy * dy).coerceAtLeast(rad * rad * 1.1f)
                 val deflect = (rad * rad / r2) * dy * 0.85f
@@ -50,10 +61,16 @@ val lbmWindTunnelSpec = object : ExperimentSpec<WindTunnelState> {
                 val py = yBase + deflect + wake
                 if (i == 0) path.moveTo(x, py) else path.lineTo(x, py)
             }
-            scope.drawPath(path, pal.primary.copy(alpha = 0.72f), style = Stroke(2f))
+            scope.drawPath(path, pal.primary.copy(alpha = 0.78f), style = Stroke(if (pal.illustrated) 2.2f else 2f))
         }
-        scope.drawCircle(pal.surface, rad, Offset(cylX, cylY))
-        scope.drawCircle(pal.secondary, rad, Offset(cylX, cylY), style = Stroke(3f))
+
+        if (pal.illustrated) {
+            scope.drawShadedBall(Offset(cylX, cylY), rad, SceneMaterials.steelFill(pal.isDark))
+            scope.drawCircle(pal.secondary, rad, Offset(cylX, cylY), style = Stroke(2.2f))
+        } else {
+            scope.drawCircle(pal.surface, rad, Offset(cylX, cylY))
+            scope.drawCircle(pal.secondary, rad, Offset(cylX, cylY), style = Stroke(3f))
+        }
     }
 
     override fun getReadouts(state: WindTunnelState, params: ParamsMap): List<ReadoutItem> {
@@ -92,16 +109,13 @@ val numericalIntegratorsSpec = object : ExperimentSpec<IntegratorState> {
 
     override fun step(state: IntegratorState, params: ParamsMap, dt: Double) {
         val h = params.num("stepH", 0.16)
-        // Explicit Euler
         val nxE = state.xE + state.vE * h
         val nvE = state.vE - state.xE * h
         state.xE = nxE.coerceIn(-4.0, 4.0); state.vE = nvE.coerceIn(-4.0, 4.0)
 
-        // Symplectic Euler
         state.vS -= state.xS * h
         state.xS += state.vS * h
 
-        // RK4
         val k1x = state.vR; val k1v = -state.xR
         val k2x = state.vR + 0.5 * h * k1v; val k2v = -(state.xR + 0.5 * h * k1x)
         val k3x = state.vR + 0.5 * h * k2v; val k3v = -(state.xR + 0.5 * h * k2x)
@@ -117,11 +131,11 @@ val numericalIntegratorsSpec = object : ExperimentSpec<IntegratorState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: IntegratorState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
+        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "PHASE-SPACE INTEGRATORS") else scope.drawGrid(pal)
         val cx = w / 2f; val cy = h / 2f; val sc = min(w, h) * 0.24f
         scope.drawCircle(pal.muted.copy(alpha = 0.4f), sc, Offset(cx, cy), style = Stroke(1.5f))
 
-        fun drawTrail(list: List<Pair<Double, Double>>, col: androidx.compose.ui.graphics.Color) {
+        fun drawTrail(list: List<Pair<Double, Double>>, col: Color) {
             if (list.size < 2) return
             val path = Path()
             list.forEachIndexed { i, (x, v) ->
@@ -129,13 +143,16 @@ val numericalIntegratorsSpec = object : ExperimentSpec<IntegratorState> {
                 if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
             }
             scope.drawPath(path, col, style = Stroke(2.2f))
+            val last = list.last()
+            val pos = Offset(cx + (last.first * sc).toFloat(), cy - (last.second * sc).toFloat())
+            if (pal.illustrated) scope.drawShadedBall(pos, 5.5f, col)
         }
         drawTrail(state.hE, pal.red)
         drawTrail(state.hS, pal.secondary)
         drawTrail(state.hR, pal.primary)
-        scope.drawLabel("RK4", 24f, 34f, pal.primary, 22f)
-        scope.drawLabel("Symplectic", 82f, 34f, pal.secondary, 22f)
-        scope.drawLabel("Euler", 200f, 34f, pal.red, 22f)
+        scope.drawLabel("RK4", 24f, h - 22f, pal.primary, 20f)
+        scope.drawLabel("Symplectic", 82f, h - 22f, pal.secondary, 20f)
+        scope.drawLabel("Euler", 198f, h - 22f, pal.red, 20f)
     }
 
     override fun getReadouts(state: IntegratorState, params: ParamsMap) = listOf(
@@ -145,7 +162,7 @@ val numericalIntegratorsSpec = object : ExperimentSpec<IntegratorState> {
     )
 }
 
-// 70. Vector Calculus (Divergence & Curl)
+// 70. Vector Calculus (Divergence & Curl Rotor Table)
 class VectorCalcState(var phase: Double = 0.0)
 
 val vectorCalculusVizSpec = object : ExperimentSpec<VectorCalcState> {
@@ -164,7 +181,7 @@ val vectorCalculusVizSpec = object : ExperimentSpec<VectorCalcState> {
     override fun step(state: VectorCalcState, params: ParamsMap, dt: Double) { state.phase += dt }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: VectorCalcState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
+        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "VECTOR FIELD TABLE") else scope.drawGrid(pal)
         val kind = params.str("field", "vortex")
         val cx = w / 2f; val cy = h / 2f
         val cols = 10; val rows = 7
@@ -188,6 +205,20 @@ val vectorCalculusVizSpec = object : ExperimentSpec<VectorCalcState> {
                     2f, 6f
                 )
             }
+        }
+        if (pal.illustrated) {
+            // Spinning brass paddle-wheel curl indicator at center!
+            val spin = if (kind == "vortex") state.phase * 2.2 else 0.0
+            for (k in 0..3) {
+                val a = spin + k * PI / 2
+                scope.drawLine(
+                    SceneMaterials.brassFill(pal.isDark),
+                    Offset(cx, cy),
+                    Offset(cx + (cos(a) * 18f).toFloat(), cy + (sin(a) * 18f).toFloat()),
+                    3f
+                )
+            }
+            scope.drawShadedBall(Offset(cx, cy), 7f, SceneMaterials.brassFill(pal.isDark))
         }
     }
 

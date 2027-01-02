@@ -1,8 +1,10 @@
 package com.minevra.physics.experiments.part2
 
 import android.graphics.Paint
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -10,7 +12,7 @@ import com.minevra.physics.model.*
 import com.minevra.physics.ui.*
 import kotlin.math.*
 
-// 38. 2D Laplace & Poisson Solver (Jacobi relaxation)
+// 38. 2D Laplace & Poisson Solver (Electrode Plate Chamber)
 class LaplaceState(val n: Int = 24, val grid: DoubleArray = DoubleArray(24 * 24))
 
 val laplacePoisson2DSpec = object : ExperimentSpec<LaplaceState> {
@@ -51,9 +53,10 @@ val laplacePoisson2DSpec = object : ExperimentSpec<LaplaceState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: LaplaceState, params: ParamsMap, pal: CanvasPalette) {
+        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "POISSON SOLVER") else scope.drawGrid(pal)
         val n = state.n
-        val side = min(w, h) - 32f
-        val ox = (w - side) / 2f; val oy = (h - side) / 2f
+        val side = min(w, h) - (if (pal.illustrated) 52f else 32f)
+        val ox = (w - side) / 2f; val oy = (h - side) / 2f + (if (pal.illustrated) 8f else 0f)
         val cw = side / n
         for (y in 0 until n) {
             for (x in 0 until n) {
@@ -61,7 +64,15 @@ val laplacePoisson2DSpec = object : ExperimentSpec<LaplaceState> {
                 scope.drawRect(heatColor(v), Offset(ox + x * cw, oy + y * cw), Size(cw + 0.5f, cw + 0.5f))
             }
         }
-        scope.drawRect(pal.axis, Offset(ox, oy), Size(side, side), style = Stroke(2f))
+        if (pal.illustrated) {
+            // Copper energized top plate + grounded steel side/bottom walls
+            scope.drawRect(SceneMaterials.copperFill(pal.isDark), Offset(ox - 4f, oy - 7f), Size(side + 8f, 7f))
+            scope.drawRect(SceneMaterials.steelFill(pal.isDark), Offset(ox - 6f, oy), Size(6f, side))
+            scope.drawRect(SceneMaterials.steelFill(pal.isDark), Offset(ox + side, oy), Size(6f, side))
+            scope.drawRect(SceneMaterials.steelFill(pal.isDark), Offset(ox - 6f, oy + side), Size(side + 12f, 6f))
+        } else {
+            scope.drawRect(pal.axis, Offset(ox, oy), Size(side, side), style = Stroke(2f))
+        }
     }
 
     override fun getReadouts(state: LaplaceState, params: ParamsMap): List<ReadoutItem> {
@@ -73,7 +84,7 @@ val laplacePoisson2DSpec = object : ExperimentSpec<LaplaceState> {
     }
 }
 
-// 39. Method of Images
+// 39. Method of Images (Grounded Conducting Mirror Plate)
 class ImagesState(var dummy: Int = 0)
 
 val methodOfImagesSpec = object : ExperimentSpec<ImagesState> {
@@ -94,14 +105,24 @@ val methodOfImagesSpec = object : ExperimentSpec<ImagesState> {
     override fun step(state: ImagesState, params: ParamsMap, dt: Double) {}
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: ImagesState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
         val cx = w / 2f; val cy = h / 2f
         val dPx = (params.num("d", 0.25) * w).toFloat()
         val pReal = Offset(cx + dPx, cy)
         val pImg = Offset(cx - dPx, cy)
 
-        scope.drawRect(pal.surface, Offset(0f, 0f), Size(cx, h))
-        scope.drawLine(pal.secondary, Offset(cx, 0f), Offset(cx, h), 3.5f)
+        if (pal.illustrated) {
+            scope.drawInstrumentBackdrop(pal, "CONDUCTING PLANE")
+            // Shaded conductor slab on left side
+            scope.drawRect(SceneMaterials.steelDark(pal.isDark).copy(alpha = 0.55f), Offset(12f, 12f), Size(cx - 12f, h - 24f))
+            scope.drawRect(SceneMaterials.steelHighlight(pal.isDark), Offset(cx - 4f, 12f), Size(8f, h - 24f))
+            // Ground symbol at bottom of conducting plane
+            scope.drawLine(pal.muted, Offset(cx - 14f, h - 20f), Offset(cx + 14f, h - 20f), 2f)
+            scope.drawLine(pal.muted, Offset(cx - 8f, h - 15f), Offset(cx + 8f, h - 15f), 2f)
+        } else {
+            scope.drawGrid(pal)
+            scope.drawRect(pal.surface, Offset(0f, 0f), Size(cx, h))
+            scope.drawLine(pal.secondary, Offset(cx, 0f), Offset(cx, h), 3.5f)
+        }
 
         for (i in 1..6) {
             for (j in 1..7) {
@@ -120,10 +141,10 @@ val methodOfImagesSpec = object : ExperimentSpec<ImagesState> {
                 }
             }
         }
-        scope.drawCircle(pal.primary, 13f, pReal)
-        scope.drawCircle(pal.secondary.copy(alpha = 0.45f), 13f, pImg, style = Stroke(2.5f))
-        scope.drawLabel("+q", pReal.x, pReal.y + 7f, pal.bg, 22f, Paint.Align.CENTER)
-        scope.drawLabel("-q", pImg.x, pImg.y + 7f, pal.secondary, 22f, Paint.Align.CENTER)
+        if (pal.illustrated) scope.drawShadedBall(pReal, 15f, pal.primary) else scope.drawCircle(pal.primary, 13f, pReal)
+        scope.drawCircle(pal.secondary.copy(alpha = 0.45f), 14f, pImg, style = Stroke(2.5f))
+        scope.drawLabel("+q", pReal.x, pReal.y + 7f, Color.White, 21f, Paint.Align.CENTER)
+        scope.drawLabel("-q", pImg.x, pImg.y + 7f, pal.secondary, 21f, Paint.Align.CENTER)
     }
 
     override fun getReadouts(state: ImagesState, params: ParamsMap): List<ReadoutItem> {
@@ -137,7 +158,7 @@ val methodOfImagesSpec = object : ExperimentSpec<ImagesState> {
     }
 }
 
-// 40. Biot-Savart & Magnetic Mirror
+// 40. Biot-Savart & Magnetic Mirror (Copper Mirror Coils + Bottle Flux Lines)
 class MirrorState(var z: Double = 0.0, var vz: Double = 1.4, var phase: Double = 0.0, val trail: MutableList<Pair<Double, Double>> = mutableListOf())
 
 val biotSavartMirrorSpec = object : ExperimentSpec<MirrorState> {
@@ -173,12 +194,25 @@ val biotSavartMirrorSpec = object : ExperimentSpec<MirrorState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: MirrorState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
         val cy = h / 2f; val cx = w / 2f
         val sx = w * 0.36f; val sy = h * 0.65f
-        // Coils at left and right
-        scope.drawOval(pal.secondary, Offset(cx - sx - 14f, cy - 64f), Size(28f, 128f), style = Stroke(3.5f))
-        scope.drawOval(pal.secondary, Offset(cx + sx - 14f, cy - 64f), Size(28f, 128f), style = Stroke(3.5f))
+        if (pal.illustrated) {
+            scope.drawInstrumentBackdrop(pal, "MAGNETIC BOTTLE")
+            // Pinched magnetic bottle field lines
+            listOf(-1f, 1f).forEach { sgn ->
+                val bLine = Path().apply {
+                    moveTo(cx - sx, cy + sgn * 32f)
+                    quadraticTo(cx, cy + sgn * 84f, cx + sx, cy + sgn * 32f)
+                }
+                scope.drawPath(bLine, pal.secondary.copy(alpha = 0.32f), style = Stroke(1.6f))
+            }
+            scope.drawCopperCoil(cx - sx, cy, 4, 34f, 126f, pal)
+            scope.drawCopperCoil(cx + sx, cy, 4, 34f, 126f, pal)
+        } else {
+            scope.drawGrid(pal)
+            scope.drawOval(pal.secondary, Offset(cx - sx - 14f, cy - 64f), Size(28f, 128f), style = Stroke(3.5f))
+            scope.drawOval(pal.secondary, Offset(cx + sx - 14f, cy - 64f), Size(28f, 128f), style = Stroke(3.5f))
+        }
 
         if (state.trail.size > 1) {
             val path = Path()
@@ -186,10 +220,11 @@ val biotSavartMirrorSpec = object : ExperimentSpec<MirrorState> {
                 val px = cx + (tz * sx).toFloat(); val py = cy + (ty * sy).toFloat()
                 if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
             }
-            scope.drawPath(path, pal.primary, style = Stroke(2f))
+            scope.drawPath(path, pal.primary, style = Stroke(2.2f))
         }
         val last = state.trail.lastOrNull() ?: (0.0 to 0.0)
-        scope.drawCircle(pal.amber, 7f, Offset(cx + (last.first * sx).toFloat(), cy + (last.second * sy).toFloat()))
+        val pos = Offset(cx + (last.first * sx).toFloat(), cy + (last.second * sy).toFloat())
+        if (pal.illustrated) scope.drawShadedBall(pos, 7.5f, pal.amber) else scope.drawCircle(pal.amber, 7f, pos)
     }
 
     override fun getReadouts(state: MirrorState, params: ParamsMap): List<ReadoutItem> {
@@ -203,7 +238,7 @@ val biotSavartMirrorSpec = object : ExperimentSpec<MirrorState> {
     }
 }
 
-// 41. E x B Drift & Plasma Motion
+// 41. E x B Drift & Plasma Motion (Crossed-Field Chamber)
 class ExbState(var x: Double = -2.2, var y: Double = 0.0, var vx: Double = 0.0, var vy: Double = 1.2, val trail: MutableList<Pair<Double, Double>> = mutableListOf())
 
 val exbDriftPlasmaSpec = object : ExperimentSpec<ExbState> {
@@ -236,19 +271,34 @@ val exbDriftPlasmaSpec = object : ExperimentSpec<ExbState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: ExbState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
         val cx = w / 2f; val cy = h / 2f; val sc = min(w, h) * 0.18f
+        if (pal.illustrated) {
+            scope.drawInstrumentBackdrop(pal, "PLASMA E × B CHAMBER")
+            // Top & bottom parallel capacitor plates
+            scope.drawRect(SceneMaterials.copperFill(pal.isDark), Offset(22f, 36f), Size(w - 44f, 8f))
+            scope.drawRect(SceneMaterials.steelFill(pal.isDark), Offset(22f, h - 28f), Size(w - 44f, 8f))
+            // Out-of-plane B field dots
+            for (i in 1..5) for (j in 1..3) {
+                val bx = w * i / 6f; val by = 52f + (h - 90f) * j / 4f
+                scope.drawCircle(pal.secondary.copy(alpha = 0.3f), 7f, Offset(bx, by), style = Stroke(1.3f))
+                scope.drawCircle(pal.secondary.copy(alpha = 0.4f), 2f, Offset(bx, by))
+            }
+        } else {
+            scope.drawGrid(pal)
+        }
+
         if (state.trail.size > 1) {
             val path = Path()
             state.trail.forEachIndexed { i, (tx, ty) ->
                 val sx = cx + (tx * sc).toFloat(); val sy = cy - (ty * sc).toFloat()
                 if (i == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
             }
-            scope.drawPath(path, pal.primary, style = Stroke(2.4f))
+            scope.drawPath(path, pal.primary, style = Stroke(2.6f))
         }
-        scope.drawCircle(pal.secondary, 7f, Offset(cx + (state.x * sc).toFloat(), cy - (state.y * sc).toFloat()))
-        scope.drawArrow(Offset(34f, h - 30f), Offset(34f, h - 78f), pal.amber, 2.5f)
-        scope.drawLabel("E", 44f, h - 66f, pal.amber, 22f)
+        val ion = Offset(cx + (state.x * sc).toFloat(), cy - (state.y * sc).toFloat())
+        if (pal.illustrated) scope.drawShadedBall(ion, 8f, pal.secondary) else scope.drawCircle(pal.secondary, 7f, ion)
+        scope.drawArrow(Offset(34f, h - 38f), Offset(34f, h - 82f), pal.amber, 2.5f)
+        scope.drawLabel("E", 44f, h - 72f, pal.amber, 21f)
     }
 
     override fun getReadouts(state: ExbState, params: ParamsMap): List<ReadoutItem> {
@@ -291,27 +341,35 @@ val fresnelBrewsterSpec = object : ExperimentSpec<FresnelState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: FresnelState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
+        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "FRESNEL GONIOMETER") else scope.drawGrid(pal)
         val n2 = params.num("n2", 1.5)
-        val padL = 44f; val padB = h - 38f; val pw = w - 68f; val ph = h - 72f
-        scope.drawLine(pal.axis, Offset(padL, 28f), Offset(padL, padB), 1.5f)
+        val padL = 44f; val padB = h - 38f; val pw = w - 68f; val ph = h - 78f
+        scope.drawLine(pal.axis, Offset(padL, 38f), Offset(padL, padB), 1.5f)
         scope.drawLine(pal.axis, Offset(padL, padB), Offset(padL + pw, padB), 1.5f)
 
-        val pS = Path(); val pP = Path()
+        val pS = Path(); val pP = Path(); val fillP = Path()
         for (i in 0..89) {
             val (rs, rp) = reflectances(i.toDouble(), n2)
             val x = padL + (i / 89f) * pw
             val ys = padB - (rs * ph).toFloat()
             val yp = padB - (rp * ph).toFloat()
-            if (i == 0) { pS.moveTo(x, ys); pP.moveTo(x, yp) } else { pS.lineTo(x, ys); pP.lineTo(x, yp) }
+            if (i == 0) {
+                pS.moveTo(x, ys); pP.moveTo(x, yp)
+                fillP.moveTo(x, padB); fillP.lineTo(x, yp)
+            } else {
+                pS.lineTo(x, ys); pP.lineTo(x, yp); fillP.lineTo(x, yp)
+            }
         }
+        fillP.lineTo(padL + pw, padB); fillP.close()
+        if (pal.illustrated) scope.drawPath(fillP, pal.primary.copy(alpha = 0.12f))
         scope.drawPath(pS, pal.secondary, style = Stroke(2.5f))
         scope.drawPath(pP, pal.primary, style = Stroke(2.8f))
 
         val thB = Math.toDegrees(atan(n2))
         val bx = padL + (thB / 89.0 * pw).toFloat()
-        scope.drawDashedLine(Offset(bx, 28f), Offset(bx, padB), pal.amber, 2f)
-        scope.drawLabel("θ_B = ${fmt(thB, 1)}°", bx.coerceIn(padL + 40f, w - 70f), 24f, pal.amber, 20f, Paint.Align.CENTER, mono = true)
+        scope.drawDashedLine(Offset(bx, 38f), Offset(bx, padB), pal.amber, 2f)
+        scope.drawCircle(pal.amber, 6f, Offset(bx, padB))
+        scope.drawLabel("θ_B = ${fmt(thB, 1)}°", bx.coerceIn(padL + 46f, w - 70f), 34f, pal.amber, 19f, Paint.Align.CENTER, mono = true)
     }
 
     override fun getReadouts(state: FresnelState, params: ParamsMap): List<ReadoutItem> {
@@ -326,7 +384,7 @@ val fresnelBrewsterSpec = object : ExperimentSpec<FresnelState> {
     }
 }
 
-// 43. Rectangular Waveguides (TE/TM Modes)
+// 43. Rectangular Waveguides (Brass Microwave Waveguide Cross-Section)
 class WaveguideState(var phase: Double = 0.0)
 
 val waveguidesModesSpec = object : ExperimentSpec<WaveguideState> {
@@ -346,10 +404,13 @@ val waveguidesModesSpec = object : ExperimentSpec<WaveguideState> {
     override fun step(state: WaveguideState, params: ParamsMap, dt: Double) { state.phase += dt * 3.0 }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: WaveguideState, params: ParamsMap, pal: CanvasPalette) {
+        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "BRASS WAVEGUIDE") else scope.drawGrid(pal)
         val m = params.num("m", 2.0)
         val n = params.num("n", 1.0)
+        val pad = if (pal.illustrated) 34f else 24f
+        val rw = w - 2 * pad; val rh = h - 2 * pad - (if (pal.illustrated) 10f else 0f)
+        val oy = pad + (if (pal.illustrated) 10f else 0f)
         val cols = 28; val rows = 18
-        val rw = w - 48f; val rh = h - 48f
         val cw = rw / cols; val ch = rh / rows
         val osc = cos(state.phase)
         for (j in 0 until rows) {
@@ -358,15 +419,21 @@ val waveguidesModesSpec = object : ExperimentSpec<WaveguideState> {
                 val amp = cos(m * PI * u) * cos(n * PI * v) * osc
                 val col = if (amp >= 0) pal.primary.copy(alpha = abs(amp).toFloat().coerceIn(0.05f, 0.95f))
                 else pal.secondary.copy(alpha = abs(amp).toFloat().coerceIn(0.05f, 0.95f))
-                scope.drawRect(col, Offset(24f + i * cw, 24f + j * ch), Size(cw + 0.5f, ch + 0.5f))
+                scope.drawRect(col, Offset(pad + i * cw, oy + j * ch), Size(cw + 0.5f, ch + 0.5f))
             }
         }
-        scope.drawRect(pal.axis, Offset(24f, 24f), Size(rw, rh), style = Stroke(2.5f))
+        if (pal.illustrated) {
+            // Heavy metallic brass waveguide casing + flange corner bolts
+            scope.drawRect(SceneMaterials.brassFill(pal.isDark), Offset(pad, oy), Size(rw, rh), style = Stroke(8f))
+            scope.drawRect(SceneMaterials.brassDark(pal.isDark), Offset(pad - 4f, oy - 4f), Size(rw + 8f, rh + 8f), style = Stroke(1.6f))
+        } else {
+            scope.drawRect(pal.axis, Offset(pad, oy), Size(rw, rh), style = Stroke(2.5f))
+        }
     }
 
     override fun getReadouts(state: WaveguideState, params: ParamsMap): List<ReadoutItem> {
         val m = params.num("m", 2.0); val n = params.num("n", 1.0)
-        val fc = 15.0 * hypot(m, n * 1.5) // GHz for a=1cm, b=0.67cm
+        val fc = 15.0 * hypot(m, n * 1.5)
         return listOf(
             ReadoutItem("Mod", "TE${m.toInt()}${n.toInt()}", "", 1),
             ReadoutItem("f_c", fmt(fc, 1), "GHz", 2)
@@ -374,7 +441,7 @@ val waveguidesModesSpec = object : ExperimentSpec<WaveguideState> {
     }
 }
 
-// 44. Dipole Radiation
+// 44. Dipole Radiation (Brass Antenna Tower)
 class DipoleState(var phase: Double = 0.0)
 
 val dipoleRadiationSpec = object : ExperimentSpec<DipoleState> {
@@ -395,10 +462,9 @@ val dipoleRadiationSpec = object : ExperimentSpec<DipoleState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: DipoleState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
+        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "DIPOLE ANTENNA") else scope.drawGrid(pal)
         val cx = w / 2f; val cy = h / 2f; val maxR = min(w, h) * 0.44f
 
-        // Expanding dipole wavefront lobes
         for (k in 0..5) {
             val r = (((k / 6.0 + (state.phase / (2 * PI))) % 1.0) * maxR).toFloat()
             val alpha = (1f - r / maxR).coerceIn(0.1f, 0.85f)
@@ -411,14 +477,21 @@ val dipoleRadiationSpec = object : ExperimentSpec<DipoleState> {
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             path.close()
-            scope.drawPath(path, pal.primary.copy(alpha = alpha), style = Stroke(2f))
+            scope.drawPath(path, pal.primary.copy(alpha = alpha), style = Stroke(if (pal.illustrated) 2.5f else 2f))
         }
 
-        // Oscillating dipole charges at center
-        val dy = (sin(state.phase) * 18.0).toFloat()
-        scope.drawLine(pal.axis, Offset(cx, cy - dy), Offset(cx, cy + dy), 3f)
-        scope.drawCircle(pal.primary, 6f, Offset(cx, cy - dy))
-        scope.drawCircle(pal.secondary, 6f, Offset(cx, cy + dy))
+        val dy = (sin(state.phase) * 20.0).toFloat()
+        if (pal.illustrated) {
+            // Physical brass antenna rods & central feed isolator
+            scope.drawLine(SceneMaterials.brassFill(pal.isDark), Offset(cx, cy - 30f), Offset(cx, cy + 30f), 5f)
+            scope.drawCircle(SceneMaterials.steelDark(pal.isDark), 7f, Offset(cx, cy))
+            scope.drawShadedBall(Offset(cx, cy - dy), 7f, pal.primary)
+            scope.drawShadedBall(Offset(cx, cy + dy), 7f, pal.secondary)
+        } else {
+            scope.drawLine(pal.axis, Offset(cx, cy - dy), Offset(cx, cy + dy), 3f)
+            scope.drawCircle(pal.primary, 6f, Offset(cx, cy - dy))
+            scope.drawCircle(pal.secondary, 6f, Offset(cx, cy + dy))
+        }
     }
 
     override fun getReadouts(state: DipoleState, params: ParamsMap): List<ReadoutItem> {

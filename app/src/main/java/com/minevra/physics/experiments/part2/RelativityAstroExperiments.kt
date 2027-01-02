@@ -2,6 +2,7 @@ package com.minevra.physics.experiments.part2
 
 import android.graphics.Paint
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -10,7 +11,7 @@ import com.minevra.physics.ui.*
 import kotlin.math.*
 import kotlin.random.Random
 
-// 64. Minkowski Spacetime Diagram
+// 64. Minkowski Spacetime Diagram (Shaded Causal Light Cones)
 class MinkowskiState(var dummy: Int = 0)
 
 val minkowskiSpacetimeSpec = object : ExperimentSpec<MinkowskiState> {
@@ -30,17 +31,26 @@ val minkowskiSpacetimeSpec = object : ExperimentSpec<MinkowskiState> {
     override fun step(state: MinkowskiState, params: ParamsMap, dt: Double) {}
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: MinkowskiState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
         val cx = w / 2f; val cy = h / 2f; val r = min(w, h) * 0.42f
         val beta = params.num("beta", 0.5)
 
-        // Rest axes
+        if (pal.illustrated) {
+            scope.drawSpaceBackdrop(pal)
+            // Shaded Future & Past light cones
+            val future = Path().apply { moveTo(cx, cy); lineTo(cx - r, cy - r); lineTo(cx + r, cy - r); close() }
+            val past = Path().apply { moveTo(cx, cy); lineTo(cx - r, cy + r); lineTo(cx + r, cy + r); close() }
+            scope.drawPath(future, pal.amber.copy(alpha = 0.14f))
+            scope.drawPath(past, pal.amber.copy(alpha = 0.09f))
+            scope.drawLabel("GELECEK", cx, cy - r * 0.65f, pal.amber.copy(alpha = 0.8f), 17f, Paint.Align.CENTER)
+            scope.drawLabel("GEÇMİŞ", cx, cy + r * 0.72f, pal.muted.copy(alpha = 0.75f), 17f, Paint.Align.CENTER)
+        } else {
+            scope.drawGrid(pal)
+        }
+
         scope.drawAxes(pal, cx, cy)
-        // Light cone 45 deg
         scope.drawDashedLine(Offset(cx - r, cy - r), Offset(cx + r, cy + r), pal.amber, 2f)
         scope.drawDashedLine(Offset(cx - r, cy + r), Offset(cx + r, cy - r), pal.amber, 2f)
 
-        // Boosted axes: ct' has slope 1/beta (x = beta*ct), x' has slope beta (ct = beta*x)
         scope.drawArrow(Offset(cx, cy), Offset(cx + (beta * r).toFloat(), cy - r), pal.primary, 3f)
         scope.drawArrow(Offset(cx, cy), Offset(cx + r, cy - (beta * r).toFloat()), pal.secondary, 3f)
         scope.drawLabel("ct'", cx + (beta * r).toFloat() + 8f, cy - r + 14f, pal.primary, 22f)
@@ -57,7 +67,7 @@ val minkowskiSpacetimeSpec = object : ExperimentSpec<MinkowskiState> {
     }
 }
 
-// 65. Schwarzschild Black Hole & Gravitational Lensing
+// 65. Schwarzschild Black Hole & Gravitational Lensing (Deep Space + Accretion Ring)
 class LensingState(var dummy: Int = 0)
 
 val schwarzschildLensingSpec = object : ExperimentSpec<LensingState> {
@@ -78,16 +88,23 @@ val schwarzschildLensingSpec = object : ExperimentSpec<LensingState> {
     override fun step(state: LensingState, params: ParamsMap, dt: Double) {}
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: LensingState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
         val cx = w / 2f; val cy = h / 2f; val sc = min(w, h) * 0.14f
         val rs = params.num("rs", 0.7)
 
-        // Photon sphere & Event horizon
-        scope.drawCircle(pal.amber.copy(alpha = 0.55f), (1.5 * rs * sc).toFloat(), Offset(cx, cy), style = Stroke(2f))
-        scope.drawCircle(pal.bg, (rs * sc).toFloat(), Offset(cx, cy))
-        scope.drawCircle(pal.secondary, (rs * sc).toFloat(), Offset(cx, cy), style = Stroke(2.5f))
+        if (pal.illustrated) {
+            scope.drawSpaceBackdrop(pal)
+            // Warm accretion / photon ring halo around event horizon
+            scope.drawCircle(pal.amber.copy(alpha = 0.20f), (1.75 * rs * sc).toFloat(), Offset(cx, cy))
+            scope.drawCircle(pal.amber.copy(alpha = 0.70f), (1.5 * rs * sc).toFloat(), Offset(cx, cy), style = Stroke(2.4f))
+            scope.drawCircle(Color.Black, (rs * sc).toFloat(), Offset(cx, cy))
+            scope.drawCircle(pal.amber, (rs * sc).toFloat(), Offset(cx, cy), style = Stroke(2f))
+        } else {
+            scope.drawGrid(pal)
+            scope.drawCircle(pal.amber.copy(alpha = 0.55f), (1.5 * rs * sc).toFloat(), Offset(cx, cy), style = Stroke(2f))
+            scope.drawCircle(pal.bg, (rs * sc).toFloat(), Offset(cx, cy))
+            scope.drawCircle(pal.secondary, (rs * sc).toFloat(), Offset(cx, cy), style = Stroke(2.5f))
+        }
 
-        // Trace light rays
         for (k in -4..4) {
             if (k == 0) continue
             val b = k * 0.65 * (params.num("bMin", 2.0) / 2.0)
@@ -105,7 +122,7 @@ val schwarzschildLensingSpec = object : ExperimentSpec<LensingState> {
                 path.lineTo(cx + (x * sc).toFloat(), cy - (y * sc).toFloat())
                 if (abs(x) > 4.0 || abs(y) > 3.2) break
             }
-            scope.drawPath(path, pal.primary.copy(alpha = 0.85f), style = Stroke(2f))
+            scope.drawPath(path, if (pal.illustrated) Color(0xFFF5D469).copy(alpha = 0.85f) else pal.primary.copy(alpha = 0.85f), style = Stroke(2f))
         }
     }
 
@@ -119,7 +136,7 @@ val schwarzschildLensingSpec = object : ExperimentSpec<LensingState> {
     }
 }
 
-// 66. FLRW Cosmology
+// 66. FLRW Cosmology (Deep Space Cosmic Scale Expansion)
 class FlrwState(var dummy: Int = 0)
 
 val flrwCosmologySpec = object : ExperimentSpec<FlrwState> {
@@ -139,7 +156,7 @@ val flrwCosmologySpec = object : ExperimentSpec<FlrwState> {
     override fun step(state: FlrwState, params: ParamsMap, dt: Double) {}
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: FlrwState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
+        if (pal.illustrated) scope.drawSpaceBackdrop(pal) else scope.drawGrid(pal)
         val omM = params.num("omM", 0.3)
         val omL = params.num("omL", 0.7)
         val omK = 1.0 - omM - omL
@@ -148,7 +165,6 @@ val flrwCosmologySpec = object : ExperimentSpec<FlrwState> {
         scope.drawLine(pal.axis, Offset(padL, 26f), Offset(padL, padB), 1.5f)
         scope.drawLine(pal.axis, Offset(padL, padB), Offset(padL + pw, padB), 1.5f)
 
-        // Integrate backwards and forwards from a(0) = 1
         var a = 1.0; val ptsFwd = mutableListOf(0.0 to 1.0)
         val dt = 0.04
         for (i in 1..45) {
@@ -166,15 +182,21 @@ val flrwCosmologySpec = object : ExperimentSpec<FlrwState> {
             ptsBack.add(-i * dt to a.coerceAtLeast(0.0))
         }
         val allPts = ptsBack.reversed() + ptsFwd
-        val path = Path()
+        val path = Path(); val fill = Path()
         allPts.forEachIndexed { idx, (t, av) ->
             val sx = padL + (((t + 1.8) / 3.6) * pw).toFloat().coerceIn(0f, pw)
             val sy = padB - ((av / 3.2) * ph).toFloat().coerceIn(0f, ph)
-            if (idx == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
+            if (idx == 0) { path.moveTo(sx, sy); fill.moveTo(sx, padB); fill.lineTo(sx, sy) }
+            else { path.lineTo(sx, sy); fill.lineTo(sx, sy) }
+        }
+        if (allPts.isNotEmpty()) {
+            val lastX = padL + (((allPts.last().first + 1.8) / 3.6) * pw).toFloat().coerceIn(0f, pw)
+            fill.lineTo(lastX, padB); fill.close()
+            if (pal.illustrated) scope.drawPath(fill, pal.primary.copy(alpha = 0.16f))
         }
         scope.drawPath(path, pal.primary, style = Stroke(2.8f))
         val nowX = padL + pw * 0.5f; val nowY = padB - (1.0 / 3.2 * ph).toFloat()
-        scope.drawCircle(pal.secondary, 7f, Offset(nowX, nowY))
+        if (pal.illustrated) scope.drawShadedBall(Offset(nowX, nowY), 8f, pal.secondary) else scope.drawCircle(pal.secondary, 7f, Offset(nowX, nowY))
         scope.drawLabel("Bugün (a=1)", nowX + 10f, nowY - 8f, pal.secondary, 20f)
     }
 
@@ -189,7 +211,7 @@ val flrwCosmologySpec = object : ExperimentSpec<FlrwState> {
     }
 }
 
-// 67. N-Body Gravity Simulator
+// 67. N-Body Gravity Simulator (Deep Space Star Cluster)
 class Body(var x: Double, var y: Double, var vx: Double, var vy: Double, val m: Double)
 class NBodyState(val bodies: MutableList<Body> = mutableListOf())
 
@@ -242,12 +264,17 @@ val nBodyGravitySpec = object : ExperimentSpec<NBodyState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: NBodyState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
+        if (pal.illustrated) scope.drawSpaceBackdrop(pal) else scope.drawGrid(pal)
         val cx = w / 2f; val cy = h / 2f; val sc = min(w, h) * 0.16f
         state.bodies.forEachIndexed { idx, b ->
             val sx = cx + (b.x * sc).toFloat(); val sy = cy - (b.y * sc).toFloat()
-            val rad = if (idx == 0) 11f else (4f + b.m.toFloat() * 3f)
-            scope.drawCircle(if (idx == 0) pal.amber else pal.primary, rad, Offset(sx, sy))
+            val rad = if (idx == 0) 12f else (4.5f + b.m.toFloat() * 3f)
+            if (pal.illustrated) {
+                if (idx == 0) scope.drawStarCorona(Offset(sx, sy), rad)
+                else scope.drawShadedBall(Offset(sx, sy), rad, if (idx % 2 == 0) pal.primary else pal.secondary)
+            } else {
+                scope.drawCircle(if (idx == 0) pal.amber else pal.primary, rad, Offset(sx, sy))
+            }
         }
     }
 

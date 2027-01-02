@@ -14,7 +14,7 @@ data class AppUpdateInfo(
 )
 
 object UpdateChecker {
-    const val CURRENT_VERSION = "1.0.0"
+    const val CURRENT_VERSION = "1.1.0"
     const val GITHUB_REPO_URL = "https://github.com/CoderMing-Studio/Minevra-Physics"
     private const val LATEST_RELEASE_API =
         "https://api.github.com/repos/CoderMing-Studio/Minevra-Physics/releases/latest"

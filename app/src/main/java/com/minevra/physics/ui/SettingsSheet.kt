@@ -35,6 +35,7 @@ import com.minevra.physics.data.AppUpdateInfo
 import com.minevra.physics.data.UpdateChecker
 import com.minevra.physics.model.AccentChoice
 import com.minevra.physics.model.AppLang
+import com.minevra.physics.model.RenderStyle
 import com.minevra.physics.model.ThemeMode
 import kotlinx.coroutines.launch
 
@@ -43,9 +44,11 @@ import kotlinx.coroutines.launch
 fun SettingsSheet(
     themeMode: ThemeMode,
     accentChoice: AccentChoice,
+    renderStyle: RenderStyle,
     lang: AppLang,
     onThemeChange: (ThemeMode) -> Unit,
     onAccentChange: (AccentChoice) -> Unit,
+    onRenderStyleChange: (RenderStyle) -> Unit,
     onLangChange: (AppLang) -> Unit,
     onUpdateFound: (AppUpdateInfo) -> Unit,
     onDismiss: () -> Unit
@@ -65,7 +68,7 @@ fun SettingsSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
                 text = if (lang == AppLang.TR) "Ayarlar" else "Settings",
@@ -73,6 +76,24 @@ fun SettingsSheet(
                 fontWeight = FontWeight.SemiBold,
                 color = colors.text
             )
+
+            // Simulation View (Illustrated scenes vs Schematic)
+            SettingSection(label = if (lang == AppLang.TR) "Simülasyon Görünümü" else "Simulation Style") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OptionChip(
+                        label = if (lang == AppLang.TR) "Görsel Sahne" else "Illustrated",
+                        selected = renderStyle == RenderStyle.ILLUSTRATED,
+                        onClick = { onRenderStyleChange(RenderStyle.ILLUSTRATED) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    OptionChip(
+                        label = if (lang == AppLang.TR) "Şematik (Sade)" else "Schematic",
+                        selected = renderStyle == RenderStyle.SCHEMATIC,
+                        onClick = { onRenderStyleChange(RenderStyle.SCHEMATIC) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
 
             // Theme
             SettingSection(label = if (lang == AppLang.TR) "Tema" else "Theme") {

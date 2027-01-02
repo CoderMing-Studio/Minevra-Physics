@@ -1,8 +1,10 @@
 package com.minevra.physics.experiments.part2
 
 import android.graphics.Paint
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -29,13 +31,12 @@ val kronigPenneySpec = object : ExperimentSpec<KronigState> {
     override fun step(state: KronigState, params: ParamsMap, dt: Double) {}
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: KronigState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
+        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "CRYSTAL BAND STRUCTURE") else scope.drawGrid(pal)
         val pVal = params.num("p", 3.5)
         val cy = h / 2f; val scY = h * 0.14f
         val padL = 32f; val pw = w - 64f
 
-        // Allowed band strip [-1, 1]
-        scope.drawRect(pal.primary.copy(alpha = 0.12f), Offset(padL, cy - scY), Size(pw, 2 * scY))
+        scope.drawRect(pal.primary.copy(alpha = 0.14f), Offset(padL, cy - scY), Size(pw, 2 * scY))
         scope.drawDashedLine(Offset(padL, cy - scY), Offset(padL + pw, cy - scY), pal.primary)
         scope.drawDashedLine(Offset(padL, cy + scY), Offset(padL + pw, cy + scY), pal.primary)
 
@@ -45,10 +46,14 @@ val kronigPenneySpec = object : ExperimentSpec<KronigState> {
             val x = (i.toDouble() / n) * 4 * PI
             val fx = pVal * sin(x) / x + cos(x)
             val px = padL + (i.toFloat() / n) * pw
-            val py = (cy - (fx * scY).toFloat()).coerceIn(14f, h - 14f)
+            val py = (cy - (fx * scY).toFloat()).coerceIn(22f, h - 28f)
+            if (pal.illustrated && abs(fx) <= 1.0) {
+                // Highlight allowed energy band strip along bottom
+                scope.drawLine(pal.primary, Offset(px, h - 26f), Offset(px, h - 18f), 3f)
+            }
             if (i == 1) path.moveTo(px, py) else path.lineTo(px, py)
         }
-        scope.drawPath(path, pal.secondary, style = Stroke(2.5f))
+        scope.drawPath(path, pal.secondary, style = Stroke(2.6f))
     }
 
     override fun getReadouts(state: KronigState, params: ParamsMap) = listOf(
@@ -57,7 +62,7 @@ val kronigPenneySpec = object : ExperimentSpec<KronigState> {
     )
 }
 
-// 62. Bravais Lattices & Brillouin Zones (3D Interactive)
+// 62. Bravais Lattices & Brillouin Zones (3D Metallic Crystal Unit Cell)
 class BravaisState(var yaw: Double = 0.55, var pitch: Double = 0.35)
 
 val bravaisBrillouinSpec = object : ExperimentSpec<BravaisState> {
@@ -78,7 +83,7 @@ val bravaisBrillouinSpec = object : ExperimentSpec<BravaisState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: BravaisState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
+        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "3D CRYSTAL UNIT CELL") else scope.drawGrid(pal)
         val cx = w / 2f; val cy = h / 2f; val sc = min(w, h) * 0.28f
         val corners = listOf(
             Vec3(-1.0, -1.0, -1.0), Vec3(1.0, -1.0, -1.0), Vec3(1.0, 1.0, -1.0), Vec3(-1.0, 1.0, -1.0),
@@ -87,14 +92,16 @@ val bravaisBrillouinSpec = object : ExperimentSpec<BravaisState> {
         val edges = listOf(0 to 1, 1 to 2, 2 to 3, 3 to 0, 4 to 5, 5 to 6, 6 to 7, 7 to 4, 0 to 4, 1 to 5, 2 to 6, 3 to 7)
         val proj = corners.map { project3D(it, state.yaw, state.pitch, cx, cy, sc) }
         edges.forEach { (a, b) ->
-            scope.drawLine(pal.axis, Offset(proj[a].x, proj[a].y), Offset(proj[b].x, proj[b].y), 2f)
+            scope.drawLine(if (pal.illustrated) SceneMaterials.steelHighlight(pal.isDark) else pal.axis, Offset(proj[a].x, proj[a].y), Offset(proj[b].x, proj[b].y), if (pal.illustrated) 2.6f else 2f)
         }
-        proj.forEach { p -> scope.drawCircle(pal.primary, 9f, Offset(p.x, p.y)) }
+        proj.forEach { p ->
+            if (pal.illustrated) scope.drawShadedBall(Offset(p.x, p.y), 11f, pal.primary) else scope.drawCircle(pal.primary, 9f, Offset(p.x, p.y))
+        }
 
         val type = params.str("type", "fcc")
         if (type == "bcc") {
             val c = project3D(Vec3(0.0, 0.0, 0.0), state.yaw, state.pitch, cx, cy, sc)
-            scope.drawCircle(pal.secondary, 11f, Offset(c.x, c.y))
+            if (pal.illustrated) scope.drawShadedBall(Offset(c.x, c.y), 13f, pal.secondary) else scope.drawCircle(pal.secondary, 11f, Offset(c.x, c.y))
         } else if (type == "fcc") {
             listOf(
                 Vec3(1.0, 0.0, 0.0), Vec3(-1.0, 0.0, 0.0),
@@ -102,7 +109,7 @@ val bravaisBrillouinSpec = object : ExperimentSpec<BravaisState> {
                 Vec3(0.0, 0.0, 1.0), Vec3(0.0, 0.0, -1.0)
             ).forEach { f ->
                 val p = project3D(f, state.yaw, state.pitch, cx, cy, sc)
-                scope.drawCircle(pal.secondary, 9f, Offset(p.x, p.y))
+                if (pal.illustrated) scope.drawShadedBall(Offset(p.x, p.y), 10.5f, pal.secondary) else scope.drawCircle(pal.secondary, 9f, Offset(p.x, p.y))
             }
         }
     }
@@ -117,7 +124,7 @@ val bravaisBrillouinSpec = object : ExperimentSpec<BravaisState> {
     }
 }
 
-// 63. p-n Junction (Semiconductor Physics)
+// 63. p-n Junction (Semiconductor Wafer Die with Copper Terminals & Charge Carriers)
 class PnState(var dummy: Int = 0)
 
 val pnJunctionSpec = object : ExperimentSpec<PnState> {
@@ -136,18 +143,39 @@ val pnJunctionSpec = object : ExperimentSpec<PnState> {
     override fun step(state: PnState, params: ParamsMap, dt: Double) {}
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: PnState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
+        if (pal.illustrated) scope.drawLabBenchBackdrop(pal, h * 0.86f) else scope.drawGrid(pal)
         val v = params.num("vBias", 0.4)
         val cx = w / 2f
         val depW = (sqrt((0.9 - v).coerceAtLeast(0.05)) * w * 0.14).toFloat()
+        val topY = h * 0.24f; val boxH = h * 0.52f
+        val leftX = 34f; val rightX = w - 34f
 
-        scope.drawRect(pal.primary.copy(alpha = 0.14f), Offset(24f, h * 0.22f), Size(cx - depW - 24f, h * 0.56f))
-        scope.drawRect(pal.secondary.copy(alpha = 0.14f), Offset(cx + depW, h * 0.22f), Size(w - 24f - (cx + depW), h * 0.56f))
-        scope.drawRect(pal.amber.copy(alpha = 0.18f), Offset(cx - depW, h * 0.22f), Size(depW * 2, h * 0.56f))
-        scope.drawRect(pal.axis, Offset(24f, h * 0.22f), Size(w - 48f, h * 0.56f), style = Stroke(2f))
-        scope.drawLabel("p-tipi", w * 0.18f, h * 0.52f, pal.primary, 24f, Paint.Align.CENTER)
-        scope.drawLabel("n-tipi", w * 0.82f, h * 0.52f, pal.secondary, 24f, Paint.Align.CENTER)
-        scope.drawLabel("Tükenme Bölgesi", cx, h * 0.16f, pal.amber, 22f, Paint.Align.CENTER)
+        scope.drawRect(pal.primary.copy(alpha = 0.16f), Offset(leftX, topY), Size((cx - depW - leftX).coerceAtLeast(4f), boxH))
+        scope.drawRect(pal.secondary.copy(alpha = 0.16f), Offset(cx + depW, topY), Size((rightX - (cx + depW)).coerceAtLeast(4f), boxH))
+        scope.drawRect(pal.amber.copy(alpha = 0.22f), Offset(cx - depW, topY), Size(depW * 2, boxH))
+
+        if (pal.illustrated) {
+            // Copper metal contact terminals on left & right of diode die
+            scope.drawRoundRect(SceneMaterials.copperFill(pal.isDark), Offset(18f, topY + 6f), Size(16f, boxH - 12f), CornerRadius(3f, 3f))
+            scope.drawRoundRect(SceneMaterials.copperFill(pal.isDark), Offset(rightX, topY + 6f), Size(16f, boxH - 12f), CornerRadius(3f, 3f))
+            // P-type holes (hollow rings) and N-type electrons (filled dots)
+            val pSpan = (cx - depW - leftX - 18f).coerceAtLeast(8f)
+            val nSpan = (rightX - (cx + depW) - 18f).coerceAtLeast(8f)
+            for (r in 0..2) for (c in 0..2) {
+                val hx = leftX + 12f + pSpan * (c + 0.5f) / 3f
+                val hy = topY + boxH * (r + 0.5f) / 3f
+                scope.drawCircle(pal.primary, 5.5f, Offset(hx, hy), style = Stroke(2f))
+                val ex = cx + depW + 10f + nSpan * (c + 0.5f) / 3f
+                scope.drawShadedBall(Offset(ex, hy), 5.5f, pal.secondary)
+            }
+            scope.drawRect(SceneMaterials.steelHighlight(pal.isDark), Offset(leftX, topY), Size(rightX - leftX, boxH), style = Stroke(2.5f))
+        } else {
+            scope.drawRect(pal.axis, Offset(leftX, topY), Size(rightX - leftX, boxH), style = Stroke(2f))
+        }
+
+        scope.drawLabel("p-tipi", w * 0.20f, topY - 12f, pal.primary, 21f, Paint.Align.CENTER)
+        scope.drawLabel("n-tipi", w * 0.80f, topY - 12f, pal.secondary, 21f, Paint.Align.CENTER)
+        scope.drawLabel("Tükenme", cx, topY - 12f, pal.amber, 20f, Paint.Align.CENTER)
     }
 
     override fun getReadouts(state: PnState, params: ParamsMap): List<ReadoutItem> {

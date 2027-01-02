@@ -1,8 +1,10 @@
 package com.minevra.physics.experiments.part1
 
 import android.graphics.Paint
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -11,7 +13,7 @@ import com.minevra.physics.ui.*
 import kotlin.math.*
 import kotlin.random.Random
 
-// 26. Photoelectric Effect
+// 26. Photoelectric Effect (Glass Vacuum Phototube)
 class ElectronDot(var x: Float, var y: Float, var vx: Float)
 class PhotoelectricState(var t: Double = 0.0, val electrons: MutableList<ElectronDot> = mutableListOf())
 
@@ -38,41 +40,53 @@ val photoelectricEffectSpec = object : ExperimentSpec<PhotoelectricState> {
         val ke = 1240.0 / lam - phi
         state.t += dt
         if (ke > 0 && state.electrons.size < inten * 3 && Random.nextDouble() < dt * inten * 2.5) {
-            state.electrons.add(ElectronDot(0.24f, 0.25f + Random.nextFloat() * 0.5f, (0.18 + sqrt(ke) * 0.25).toFloat()))
+            state.electrons.add(ElectronDot(0.24f, 0.30f + Random.nextFloat() * 0.40f, (0.18 + sqrt(ke) * 0.25).toFloat()))
         }
         val it = state.electrons.iterator()
         while (it.hasNext()) {
             val e = it.next()
             e.x += e.vx * dt.toFloat()
-            if (e.x > 0.86f) it.remove()
+            if (e.x > 0.84f) it.remove()
         }
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: PhotoelectricState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
         val lam = params.num("lambda", 320.0)
         val col = if (lam < 380.0) pal.secondary else wavelengthToColor(lam)
 
-        // Cathode & Anode plates
-        scope.drawRect(pal.axis, Offset(w * 0.20f, h * 0.20f), Size(14f, h * 0.60f))
-        scope.drawRect(pal.axis, Offset(w * 0.86f, h * 0.20f), Size(14f, h * 0.60f))
+        if (pal.illustrated) {
+            scope.drawLabBenchBackdrop(pal, h * 0.86f)
+            // Glass vacuum phototube envelope
+            scope.drawRoundRect(SceneMaterials.glassTint(pal.isDark), Offset(w * 0.14f, h * 0.16f), Size(w * 0.78f, h * 0.66f), CornerRadius(32f, 32f))
+            scope.drawRoundRect(SceneMaterials.glassBorder(pal.isDark), Offset(w * 0.14f, h * 0.16f), Size(w * 0.78f, h * 0.66f), CornerRadius(32f, 32f), style = Stroke(3f))
+            // Copper metallic cathode & steel collector anode
+            scope.drawRoundRect(SceneMaterials.copperFill(pal.isDark), Offset(w * 0.20f, h * 0.24f), Size(14f, h * 0.50f), CornerRadius(3f, 3f))
+            scope.drawRoundRect(SceneMaterials.steelFill(pal.isDark), Offset(w * 0.84f, h * 0.24f), Size(14f, h * 0.50f), CornerRadius(3f, 3f))
+            // Lamp housing on far left
+            scope.drawRoundRect(SceneMaterials.steelDark(pal.isDark), Offset(6f, h * 0.36f), Size(28f, h * 0.26f), CornerRadius(5f, 5f))
+            scope.drawLabel("KATOT", w * 0.22f, h * 0.80f, pal.muted, 17f, Paint.Align.CENTER)
+            scope.drawLabel("ANOT", w * 0.85f, h * 0.80f, pal.muted, 17f, Paint.Align.CENTER)
+        } else {
+            scope.drawGrid(pal)
+            scope.drawRect(pal.axis, Offset(w * 0.20f, h * 0.20f), Size(14f, h * 0.60f))
+            scope.drawRect(pal.axis, Offset(w * 0.86f, h * 0.20f), Size(14f, h * 0.60f))
+        }
 
-        // Photon waves arriving
         for (k in 0..3) {
-            val py = h * (0.28f + k * 0.14f)
+            val py = h * (0.30f + k * 0.13f)
             val path = Path()
             for (i in 0..24) {
                 val u = i / 24f
-                val x = w * 0.04f + u * w * 0.16f
+                val x = w * 0.08f + u * w * 0.12f
                 val y = py + sin(u * 18f - state.t.toFloat() * 8f) * 6f
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
-            scope.drawPath(path, col, style = Stroke(2f))
+            scope.drawPath(path, col, style = Stroke(2.2f))
         }
 
-        // Emitted electrons
         state.electrons.forEach { e ->
-            scope.drawCircle(pal.primary, 5.5f, Offset(e.x * w, e.y * h))
+            if (pal.illustrated) scope.drawShadedBall(Offset(e.x * w, e.y * h), 6f, pal.primary)
+            else scope.drawCircle(pal.primary, 5.5f, Offset(e.x * w, e.y * h))
         }
     }
 
@@ -88,7 +102,7 @@ val photoelectricEffectSpec = object : ExperimentSpec<PhotoelectricState> {
     }
 }
 
-// 27. Rutherford Scattering
+// 27. Rutherford Scattering (Gold Foil Chamber)
 class AlphaParticle(var x: Double, var y: Double, var vx: Double, var vy: Double, val trail: MutableList<Pair<Double, Double>> = mutableListOf())
 class RutherfordState(val particles: MutableList<AlphaParticle> = mutableListOf(), var timer: Double = 0.0)
 
@@ -136,10 +150,24 @@ val rutherfordScatteringSpec = object : ExperimentSpec<RutherfordState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: RutherfordState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
-        val cx = w * 0.55f; val cy = h / 2f
+        val cx = w * 0.56f; val cy = h / 2f
         val sc = min(w, h) * 0.18f
-        scope.drawCircle(pal.amber, 10f, Offset(cx, cy))
+
+        if (pal.illustrated) {
+            scope.drawInstrumentBackdrop(pal, "GOLD FOIL CHAMBER")
+            // Circular phosphor detector screen around nucleus
+            scope.drawCircle(SceneMaterials.brassFill(pal.isDark).copy(alpha = 0.28f), min(w, h) * 0.42f, Offset(cx, cy), style = Stroke(4f))
+            // Lead collimator block on left
+            scope.drawRoundRect(SceneMaterials.steelDark(pal.isDark), Offset(14f, cy - 36f), Size(24f, 72f), CornerRadius(4f, 4f))
+            // Nucleus cluster
+            scope.drawShadedBall(Offset(cx, cy), 12f, SceneMaterials.brassFill(pal.isDark))
+            scope.drawCircle(Color(0xFFDC4A3E), 4f, Offset(cx - 4f, cy - 3f))
+            scope.drawCircle(Color(0xFFDC4A3E), 4f, Offset(cx + 4f, cy + 3f))
+        } else {
+            scope.drawGrid(pal)
+            scope.drawCircle(pal.amber, 10f, Offset(cx, cy))
+        }
+
         state.particles.forEach { p ->
             if (p.trail.size > 1) {
                 val path = Path()
@@ -148,9 +176,11 @@ val rutherfordScatteringSpec = object : ExperimentSpec<RutherfordState> {
                     val sy = cy - (ty * sc).toFloat()
                     if (idx == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
                 }
-                scope.drawPath(path, pal.primary.copy(alpha = 0.7f), style = Stroke(1.8f))
+                scope.drawPath(path, pal.primary.copy(alpha = 0.72f), style = Stroke(1.8f))
             }
-            scope.drawCircle(pal.secondary, 4.5f, Offset(cx + (p.x * sc).toFloat(), cy - (p.y * sc).toFloat()))
+            val px = cx + (p.x * sc).toFloat(); val py = cy - (p.y * sc).toFloat()
+            if (pal.illustrated) scope.drawShadedBall(Offset(px, py), 5.5f, pal.secondary)
+            else scope.drawCircle(pal.secondary, 4.5f, Offset(px, py))
         }
     }
 
@@ -160,7 +190,7 @@ val rutherfordScatteringSpec = object : ExperimentSpec<RutherfordState> {
     )
 }
 
-// 28. Bohr Atom & Spectrum
+// 28. Bohr Atom & Spectrum (Atom + Optical Emission Line Bar)
 class BohrState(var angle: Double = 0.0)
 
 val bohrAtomSpectrumSpec = object : ExperimentSpec<BohrState> {
@@ -180,26 +210,53 @@ val bohrAtomSpectrumSpec = object : ExperimentSpec<BohrState> {
     override fun step(state: BohrState, params: ParamsMap, dt: Double) { state.angle += dt * 2.2 }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: BohrState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
-        val cx = w / 2f; val cy = h / 2f
-        val maxR = min(w, h) * 0.42f
         val ni = params.num("ni", 3.0).toInt()
         val nf = params.num("nf", 2.0).toInt()
+        val dE = abs(13.6 * (1.0 / (nf * nf) - 1.0 / (ni * ni)))
+        val lam = if (dE > 1e-4) 1240.0 / dE else 0.0
+        val photonCol = if (lam in 380.0..750.0) wavelengthToColor(lam) else pal.secondary
+
+        val cx = w / 2f; val cy = if (pal.illustrated) h * 0.44f else h / 2f
+        val maxR = min(w, h) * (if (pal.illustrated) 0.36f else 0.42f)
+
+        if (pal.illustrated) {
+            scope.drawSpaceBackdrop(pal)
+            // Emission spectrometer bar at bottom
+            val barL = 28f; val barW = w - 56f; val barY = h - 34f
+            scope.drawRoundRect(Color(0xFF0A0A0C), Offset(barL, barY), Size(barW, 20f), CornerRadius(4f, 4f))
+            scope.drawRoundRect(pal.axis.copy(alpha = 0.5f), Offset(barL, barY), Size(barW, 20f), CornerRadius(4f, 4f), style = Stroke(1.2f))
+            // Faint Balmer reference lines + highlighted active transition line
+            listOf(656.3, 486.1, 434.0, 410.2).forEach { bLam ->
+                val bx = barL + (((bLam - 380.0) / 370.0) * barW).toFloat().coerceIn(4f, barW - 4f)
+                scope.drawLine(wavelengthToColor(bLam).copy(alpha = 0.35f), Offset(bx, barY + 2f), Offset(bx, barY + 18f), 2f)
+            }
+            if (lam in 380.0..750.0) {
+                val px = barL + (((lam - 380.0) / 370.0) * barW).toFloat().coerceIn(4f, barW - 4f)
+                scope.drawLine(photonCol, Offset(px, barY + 1f), Offset(px, barY + 19f), 4.5f)
+            }
+        } else {
+            scope.drawGrid(pal)
+        }
 
         for (n in 1..6) {
             val r = maxR * (n / 6f)
             val col = when (n) {
                 ni -> pal.primary
-                nf -> pal.secondary
-                else -> pal.axis.copy(alpha = 0.5f)
+                nf -> photonCol
+                else -> pal.axis.copy(alpha = 0.45f)
             }
             scope.drawCircle(col, r, Offset(cx, cy), style = Stroke(if (n == ni || n == nf) 2.5f else 1.2f))
         }
-        scope.drawCircle(pal.amber, 7f, Offset(cx, cy))
+        if (pal.illustrated) {
+            scope.drawShadedBall(Offset(cx, cy), 9f, Color(0xFFDC4A3E))
+        } else {
+            scope.drawCircle(pal.amber, 7f, Offset(cx, cy))
+        }
         val rE = maxR * (ni / 6f)
         val ex = cx + (cos(state.angle / ni) * rE).toFloat()
         val ey = cy + (sin(state.angle / ni) * rE).toFloat()
-        scope.drawCircle(pal.primary, 6.5f, Offset(ex, ey))
+        if (pal.illustrated) scope.drawShadedBall(Offset(ex, ey), 7f, pal.primary)
+        else scope.drawCircle(pal.primary, 6.5f, Offset(ex, ey))
     }
 
     override fun getReadouts(state: BohrState, params: ParamsMap): List<ReadoutItem> {
@@ -215,7 +272,7 @@ val bohrAtomSpectrumSpec = object : ExperimentSpec<BohrState> {
     }
 }
 
-// 29. Special Relativity (Light Clock)
+// 29. Special Relativity (Light Clock in Spaceship)
 class RelativityState(var t: Double = 0.0)
 
 val specialRelativityClockSpec = object : ExperimentSpec<RelativityState> {
@@ -234,29 +291,50 @@ val specialRelativityClockSpec = object : ExperimentSpec<RelativityState> {
     override fun step(state: RelativityState, params: ParamsMap, dt: Double) { state.t += dt }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: RelativityState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
+        if (pal.illustrated) scope.drawSpaceBackdrop(pal) else scope.drawGrid(pal)
         val beta = params.num("beta", 0.75)
         val gamma = 1.0 / sqrt((1.0 - beta * beta).coerceAtLeast(0.01))
-        val topY = h * 0.22f; val botY = h * 0.78f
+        val topY = h * 0.24f; val botY = h * 0.76f
 
-        // Stationary clock on left
-        val lx = w * 0.22f
-        scope.drawLine(pal.axis, Offset(lx - 28f, topY), Offset(lx + 28f, topY), 4f)
-        scope.drawLine(pal.axis, Offset(lx - 28f, botY), Offset(lx + 28f, botY), 4f)
+        // Stationary clock frame on left
+        val lx = w * 0.20f
+        if (pal.illustrated) {
+            scope.drawRoundRect(SceneMaterials.glassTint(pal.isDark), Offset(lx - 32f, topY - 6f), Size(64f, botY - topY + 12f), CornerRadius(8f, 8f))
+            scope.drawRoundRect(SceneMaterials.glassBorder(pal.isDark), Offset(lx - 32f, topY - 6f), Size(64f, botY - topY + 12f), CornerRadius(8f, 8f), style = Stroke(1.5f))
+            scope.drawLabel("DURGUN", lx, botY + 26f, pal.muted, 18f, Paint.Align.CENTER)
+        }
+        scope.drawLine(SceneMaterials.steelHighlight(pal.isDark), Offset(lx - 26f, topY), Offset(lx + 26f, topY), 4.5f)
+        scope.drawLine(SceneMaterials.steelHighlight(pal.isDark), Offset(lx - 26f, botY), Offset(lx + 26f, botY), 4.5f)
         val ph0 = (state.t * 1.4) % 2.0
         val y0 = if (ph0 < 1.0) botY - (botY - topY) * ph0.toFloat() else topY + (botY - topY) * (ph0 - 1.0).toFloat()
         scope.drawCircle(pal.primary, 8f, Offset(lx, y0))
 
-        // Moving clock on right
-        val rxBase = w * 0.50f
-        val span = w * 0.36f
+        // Moving spaceship clock on right
+        val rxBase = w * 0.48f
+        val span = w * 0.38f
         val ph1 = ((state.t * 1.4) / gamma) % 2.0
         val mx = rxBase + (ph1 / 2.0 * span).toFloat()
         val y1 = if (ph1 < 1.0) botY - (botY - topY) * ph1.toFloat() else topY + (botY - topY) * (ph1 - 1.0).toFloat()
-        scope.drawDashedLine(Offset(rxBase, botY), Offset(rxBase + span * 0.5f, topY), pal.secondary.copy(alpha = 0.5f))
-        scope.drawDashedLine(Offset(rxBase + span * 0.5f, topY), Offset(rxBase + span, botY), pal.secondary.copy(alpha = 0.5f))
-        scope.drawLine(pal.axis, Offset(mx - 28f, topY), Offset(mx + 28f, topY), 4f)
-        scope.drawLine(pal.axis, Offset(mx - 28f, botY), Offset(mx + 28f, botY), 4f)
+        scope.drawDashedLine(Offset(rxBase, botY), Offset(rxBase + span * 0.5f, topY), pal.secondary.copy(alpha = 0.55f))
+        scope.drawDashedLine(Offset(rxBase + span * 0.5f, topY), Offset(rxBase + span, botY), pal.secondary.copy(alpha = 0.55f))
+        if (pal.illustrated) {
+            // Rocket cabin shell around moving mirrors
+            scope.drawRoundRect(SceneMaterials.steelDark(pal.isDark).copy(alpha = 0.5f), Offset(mx - 32f, topY - 10f), Size(64f, botY - topY + 20f), CornerRadius(10f, 10f))
+            scope.drawRoundRect(SceneMaterials.brassFill(pal.isDark).copy(alpha = 0.7f), Offset(mx - 32f, topY - 10f), Size(64f, botY - topY + 20f), CornerRadius(10f, 10f), style = Stroke(1.8f))
+            // Thruster plume on left of ship when moving
+            if (beta > 0.05) {
+                val plume = Path().apply {
+                    moveTo(mx - 32f, (topY + botY) / 2f - 8f)
+                    lineTo(mx - 32f - (beta * 28f).toFloat(), (topY + botY) / 2f)
+                    lineTo(mx - 32f, (topY + botY) / 2f + 8f)
+                    close()
+                }
+                scope.drawPath(plume, pal.amber.copy(alpha = 0.75f))
+            }
+            scope.drawLabel("v = ${fmt(beta, 2)}c", rxBase + span * 0.5f, botY + 26f, pal.secondary, 18f, Paint.Align.CENTER, mono = true)
+        }
+        scope.drawLine(SceneMaterials.steelHighlight(pal.isDark), Offset(mx - 24f, topY), Offset(mx + 24f, topY), 4.5f)
+        scope.drawLine(SceneMaterials.steelHighlight(pal.isDark), Offset(mx - 24f, botY), Offset(mx + 24f, botY), 4.5f)
         scope.drawCircle(pal.secondary, 8f, Offset(mx, y1))
     }
 
@@ -271,7 +349,7 @@ val specialRelativityClockSpec = object : ExperimentSpec<RelativityState> {
     }
 }
 
-// 30. Radioactive Decay & Half-Life
+// 30. Radioactive Decay & Half-Life (Isotope Tray)
 class DecayState(
     var t: Double = 0.0,
     val alive: BooleanArray = BooleanArray(144) { true },
@@ -307,21 +385,28 @@ val radioactiveDecaySpec = object : ExperimentSpec<DecayState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: DecayState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
+        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "ISOTOPE SAMPLE TRAY") else scope.drawGrid(pal)
         val cols = 12; val rows = 12
+        val padT = if (pal.illustrated) 38f else 24f
         val cellW = (w - 64f) / cols
-        val cellH = (h - 48f) / rows
-        val r = min(cellW, cellH) * 0.32f
+        val cellH = (h - padT - 24f) / rows
+        val r = min(cellW, cellH) * 0.34f
         for (i in state.alive.indices) {
             val c = i % cols; val rw = i / cols
             val cx = 32f + (c + 0.5f) * cellW
-            val cy = 24f + (rw + 0.5f) * cellH
-            scope.drawCircle(if (state.alive[i]) pal.primary else pal.surface, r, Offset(cx, cy))
-            if (!state.alive[i]) scope.drawCircle(pal.borderColor(), r, Offset(cx, cy), style = Stroke(1f))
+            val cy = padT + (rw + 0.5f) * cellH
+            if (pal.illustrated) {
+                if (state.alive[i]) {
+                    scope.drawShadedBall(Offset(cx, cy), r, pal.primary)
+                } else {
+                    scope.drawShadedBall(Offset(cx, cy), r * 0.8f, SceneMaterials.steelDark(pal.isDark))
+                }
+            } else {
+                scope.drawCircle(if (state.alive[i]) pal.primary else pal.surface, r, Offset(cx, cy))
+                if (!state.alive[i]) scope.drawCircle(pal.axis.copy(alpha = 0.4f), r, Offset(cx, cy), style = Stroke(1f))
+            }
         }
     }
-
-    private fun CanvasPalette.borderColor() = axis.copy(alpha = 0.4f)
 
     override fun getReadouts(state: DecayState, params: ParamsMap): List<ReadoutItem> {
         val rem = state.alive.count { it }

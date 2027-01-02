@@ -1,8 +1,10 @@
 package com.minevra.physics.experiments.part1
 
 import android.graphics.Paint
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -32,7 +34,7 @@ val coulombElectricFieldSpec = object : ExperimentSpec<CoulombState> {
     override fun step(state: CoulombState, params: ParamsMap, dt: Double) {}
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: CoulombState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
+        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "ELECTROSTATIC FIELD") else scope.drawGrid(pal)
         val q1 = params.num("q1", 3.0)
         val q2 = params.num("q2", -3.0)
         val half = (params.num("sep", 0.45) * w * 0.42).toFloat()
@@ -57,10 +59,20 @@ val coulombElectricFieldSpec = object : ExperimentSpec<CoulombState> {
                 }
             }
         }
-        scope.drawCircle(if (q1 >= 0) pal.primary else pal.secondary, 15f, p1)
-        scope.drawCircle(if (q2 >= 0) pal.primary else pal.secondary, 15f, p2)
-        scope.drawLabel(if (q1 >= 0) "+" else "−", p1.x, p1.y + 8f, pal.bg, 26f, Paint.Align.CENTER)
-        scope.drawLabel(if (q2 >= 0) "+" else "−", p2.x, p2.y + 8f, pal.bg, 26f, Paint.Align.CENTER)
+        val c1 = if (q1 >= 0) pal.primary else pal.secondary
+        val c2 = if (q2 >= 0) pal.primary else pal.secondary
+        if (pal.illustrated) {
+            // Insulated lab pedestals holding charged metallic spheres
+            scope.drawRect(SceneMaterials.steelDark(pal.isDark), Offset(p1.x - 3f, p1.y + 15f), Size(6f, h - p1.y - 26f))
+            scope.drawRect(SceneMaterials.steelDark(pal.isDark), Offset(p2.x - 3f, p2.y + 15f), Size(6f, h - p2.y - 26f))
+            scope.drawShadedBall(p1, 17f, c1)
+            scope.drawShadedBall(p2, 17f, c2)
+        } else {
+            scope.drawCircle(c1, 15f, p1)
+            scope.drawCircle(c2, 15f, p2)
+        }
+        scope.drawLabel(if (q1 >= 0) "+" else "−", p1.x, p1.y + 8f, Color.White, 25f, Paint.Align.CENTER)
+        scope.drawLabel(if (q2 >= 0) "+" else "−", p2.x, p2.y + 8f, Color.White, 25f, Paint.Align.CENTER)
     }
 
     override fun getReadouts(state: CoulombState, params: ParamsMap): List<ReadoutItem> {
@@ -98,16 +110,28 @@ val gaussLawSpheresSpec = object : ExperimentSpec<GaussState> {
     override fun step(state: GaussState, params: ParamsMap, dt: Double) {}
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: GaussState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
+        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "GAUSSIAN SHELL") else scope.drawGrid(pal)
         val cx = w / 2f; val cy = h / 2f
         val sc = min(w, h) * 0.28f
         val R = params.num("R", 0.5).toFloat() * sc
         val r = params.num("r", 0.8).toFloat() * sc
         val cond = params.bool("conductor", true)
 
-        scope.drawCircle(pal.primary.copy(alpha = if (cond) 0.14f else 0.28f), R, Offset(cx, cy))
-        scope.drawCircle(pal.primary, R, Offset(cx, cy), style = Stroke(3f))
-        scope.drawCircle(pal.secondary, r, Offset(cx, cy), style = Stroke(2.2f))
+        if (pal.illustrated) {
+            scope.drawShadedBall(Offset(cx, cy), R, if (cond) SceneMaterials.copperFill(pal.isDark) else pal.primary.copy(alpha = 0.7f))
+            // Surface or volume + charge indicators
+            for (k in 0..7) {
+                val a = k * 2 * PI / 8
+                val qr = if (cond) R * 0.82f else R * 0.48f
+                scope.drawLabel("+", cx + (cos(a) * qr).toFloat(), cy + (sin(a) * qr).toFloat() + 6f, Color.White, 18f, Paint.Align.CENTER)
+            }
+            scope.drawCircle(pal.secondary.copy(alpha = 0.10f), r, Offset(cx, cy))
+            scope.drawCircle(pal.secondary, r, Offset(cx, cy), style = Stroke(2.4f))
+        } else {
+            scope.drawCircle(pal.primary.copy(alpha = if (cond) 0.14f else 0.28f), R, Offset(cx, cy))
+            scope.drawCircle(pal.primary, R, Offset(cx, cy), style = Stroke(3f))
+            scope.drawCircle(pal.secondary, r, Offset(cx, cy), style = Stroke(2.2f))
+        }
 
         for (k in 0..11) {
             val a = k * 2 * PI / 12
@@ -147,7 +171,7 @@ val gaussLawSpheresSpec = object : ExperimentSpec<GaussState> {
     }
 }
 
-// 22. RLC Circuit Lab
+// 22. RLC Circuit Lab (Breadboard Circuit + Oscilloscope)
 class RlcState(var q: Double = 1.0, var i: Double = 0.0, var t: Double = 0.0, val histI: MutableList<Pair<Double, Double>> = mutableListOf(), val histV: MutableList<Pair<Double, Double>> = mutableListOf())
 
 val rlcCircuitLabSpec = object : ExperimentSpec<RlcState> {
@@ -187,27 +211,51 @@ val rlcCircuitLabSpec = object : ExperimentSpec<RlcState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: RlcState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
-        val cy = h / 2f
+        if (pal.illustrated) {
+            scope.drawInstrumentBackdrop(pal, "RLC OSCILLOSCOPE")
+            // Physical R-L-C schematic strip along top
+            val sy = 56f
+            val xL = 34f; val xR = w - 34f
+            scope.drawLine(SceneMaterials.copperFill(pal.isDark), Offset(xL, sy), Offset(xR, sy), 2.5f)
+            // Resistor body
+            val rx = xL + (xR - xL) * 0.24f
+            scope.drawRoundRect(SceneMaterials.woodHighlight(pal.isDark), Offset(rx - 18f, sy - 7f), Size(36f, 14f), CornerRadius(3f, 3f))
+            scope.drawLabel("R", rx, sy - 13f, pal.muted, 18f, Paint.Align.CENTER)
+            // Inductor coils
+            val lx = xL + (xR - xL) * 0.52f
+            for (k in -1..1) scope.drawArc(SceneMaterials.copperFill(pal.isDark), 180f, 180f, false, Offset(lx + k * 14f - 7f, sy - 10f), Size(14f, 18f), style = Stroke(3f))
+            scope.drawLabel("L", lx, sy - 15f, pal.muted, 18f, Paint.Align.CENTER)
+            // Capacitor plates
+            val cxC = xL + (xR - xL) * 0.78f
+            scope.drawRect(pal.bg, Offset(cxC - 5f, sy - 12f), Size(10f, 24f))
+            scope.drawLine(SceneMaterials.brassFill(pal.isDark), Offset(cxC - 5f, sy - 12f), Offset(cxC - 5f, sy + 12f), 3.5f)
+            scope.drawLine(SceneMaterials.brassFill(pal.isDark), Offset(cxC + 5f, sy - 12f), Offset(cxC + 5f, sy + 12f), 3.5f)
+            scope.drawLabel("C", cxC, sy - 16f, pal.muted, 18f, Paint.Align.CENTER)
+        } else {
+            scope.drawGrid(pal)
+        }
+
+        val cy = if (pal.illustrated) h * 0.62f else h / 2f
+        val ampH = if (pal.illustrated) h * 0.28f else h * 0.36f
         if (state.histI.size < 2) return
         val maxVal = max(state.histI.maxOf { abs(it.second) }, state.histV.maxOf { abs(it.second) }).coerceAtLeast(1.0)
         val pathI = Path(); val pathV = Path()
         val n = state.histI.size
         state.histI.forEachIndexed { idx, (_, iv) ->
             val x = 24f + (idx.toFloat() / (n - 1)) * (w - 48f)
-            val y = cy - ((iv / maxVal) * (h * 0.36)).toFloat()
+            val y = cy - ((iv / maxVal) * ampH).toFloat()
             if (idx == 0) pathI.moveTo(x, y) else pathI.lineTo(x, y)
         }
         state.histV.forEachIndexed { idx, (_, vv) ->
             val x = 24f + (idx.toFloat() / (n - 1)) * (w - 48f)
-            val y = cy - ((vv / maxVal) * (h * 0.36)).toFloat()
+            val y = cy - ((vv / maxVal) * ampH).toFloat()
             if (idx == 0) pathV.moveTo(x, y) else pathV.lineTo(x, y)
         }
         scope.drawLine(pal.axis, Offset(24f, cy), Offset(w - 24f, cy), 1.5f)
         scope.drawPath(pathV, pal.secondary, style = Stroke(2.2f))
         scope.drawPath(pathI, pal.primary, style = Stroke(2.8f))
-        scope.drawLabel("I(t)", 32f, 34f, pal.primary, 24f)
-        scope.drawLabel("Vc(t)", 90f, 34f, pal.secondary, 24f)
+        scope.drawLabel("I(t)", 32f, h - 22f, pal.primary, 21f)
+        scope.drawLabel("Vc(t)", 86f, h - 22f, pal.secondary, 21f)
     }
 
     override fun getReadouts(state: RlcState, params: ParamsMap): List<ReadoutItem> {
@@ -228,7 +276,7 @@ val rlcCircuitLabSpec = object : ExperimentSpec<RlcState> {
     )
 }
 
-// 23. Lorentz Force & Cyclotron (3D Interactive)
+// 23. Lorentz Force & Cyclotron (3D Chamber)
 class LorentzState(
     var x: Double = 0.0, var y: Double = 0.0, var z: Double = -1.5,
     var vx: Double = 1.6, var vy: Double = 0.0, var vz: Double = 0.5,
@@ -276,11 +324,26 @@ val lorentzCyclotronSpec = object : ExperimentSpec<LorentzState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: LorentzState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
+        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "CYCLOTRON CHAMBER") else scope.drawGrid(pal)
         val cx = w / 2f; val cy = h / 2f; val sc = min(w, h) * 0.22f
+
+        if (pal.illustrated) {
+            // Cylindrical magnetic coil rings at front & back
+            listOf(-1.8, 1.8).forEach { zr ->
+                val ring = Path()
+                for (i in 0..32) {
+                    val a = i * 2 * PI / 32
+                    val p = project3D(Vec3(cos(a) * 1.4, sin(a) * 1.4, zr), state.yaw, state.pitch, cx, cy, sc)
+                    if (i == 0) ring.moveTo(p.x, p.y) else ring.lineTo(p.x, p.y)
+                }
+                ring.close()
+                scope.drawPath(ring, SceneMaterials.copperFill(pal.isDark).copy(alpha = 0.55f), style = Stroke(3f))
+            }
+        }
+
         val z0 = project3D(Vec3(0.0, 0.0, -2.0), state.yaw, state.pitch, cx, cy, sc)
         val z1 = project3D(Vec3(0.0, 0.0, 2.0), state.yaw, state.pitch, cx, cy, sc)
-        scope.drawArrow(Offset(z0.x, z0.y), Offset(z1.x, z1.y), pal.secondary.copy(alpha = 0.6f), 2f)
+        scope.drawArrow(Offset(z0.x, z0.y), Offset(z1.x, z1.y), pal.secondary.copy(alpha = 0.65f), 2f)
         scope.drawLabel("B", z1.x + 8f, z1.y, pal.secondary, 22f)
 
         if (state.trail.size > 1) {
@@ -289,10 +352,11 @@ val lorentzCyclotronSpec = object : ExperimentSpec<LorentzState> {
                 val p = project3D(v, state.yaw, state.pitch, cx, cy, sc)
                 if (idx == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
             }
-            scope.drawPath(path, pal.primary, style = Stroke(2.5f))
+            scope.drawPath(path, pal.primary, style = Stroke(2.6f))
         }
         val cur = project3D(Vec3(state.x, state.y, state.z), state.yaw, state.pitch, cx, cy, sc)
-        scope.drawCircle(pal.amber, 7f, Offset(cur.x, cur.y))
+        if (pal.illustrated) scope.drawShadedBall(Offset(cur.x, cur.y), 8f, pal.amber)
+        else scope.drawCircle(pal.amber, 7f, Offset(cur.x, cur.y))
     }
 
     override fun getReadouts(state: LorentzState, params: ParamsMap): List<ReadoutItem> {
@@ -307,7 +371,7 @@ val lorentzCyclotronSpec = object : ExperimentSpec<LorentzState> {
     }
 }
 
-// 24. Faraday Induction & Lenz's Law
+// 24. Faraday Induction & Lenz's Law (Copper Solenoid + Bar Magnet + Analog Galvanometer)
 class FaradayState(var t: Double = 0.0, var emf: Double = 0.0, val hist: MutableList<Pair<Double, Double>> = mutableListOf())
 
 val faradayInductionSpec = object : ExperimentSpec<FaradayState> {
@@ -332,7 +396,6 @@ val faradayInductionSpec = object : ExperimentSpec<FaradayState> {
         state.t += dt
         val x = sin(2 * PI * f * state.t)
         val vx = 2 * PI * f * cos(2 * PI * f * state.t)
-        // Dipole flux through coil at x=0: Phi ~ B0 / (1 + 4x^2)^(3/2)
         val dPhiDx = -12.0 * b0 * x / (1.0 + 4.0 * x * x).pow(2.5)
         state.emf = -n * dPhiDx * vx * 0.08
         state.hist.add(state.t to state.emf)
@@ -340,25 +403,41 @@ val faradayInductionSpec = object : ExperimentSpec<FaradayState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: FaradayState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
-        val cx = w / 2f; val cy = h * 0.52f
+        val cx = w / 2f; val cy = h * 0.62f
         val f = params.num("freq", 1.0)
         val mx = cx + (sin(2 * PI * f * state.t) * w * 0.30).toFloat()
 
-        // Coil loops at center
-        for (i in -3..3) {
-            scope.drawOval(pal.secondary, Offset(cx + i * 10f - 8f, cy - 58f), Size(16f, 116f), style = Stroke(3f))
-        }
-        // Moving magnet
-        scope.drawRect(pal.red, Offset(mx - 44f, cy - 16f), Size(44f, 32f))
-        scope.drawRect(pal.primary, Offset(mx, cy - 16f), Size(44f, 32f))
-        scope.drawLabel("N", mx - 22f, cy + 8f, pal.bg, 22f, Paint.Align.CENTER)
-        scope.drawLabel("S", mx + 22f, cy + 8f, pal.bg, 22f, Paint.Align.CENTER)
+        if (pal.illustrated) {
+            scope.drawLabBenchBackdrop(pal, h * 0.88f)
+            // Analog needle galvanometer gauge at top
+            val gx = cx; val gy = 74f; val gr = 44f
+            scope.drawArc(pal.surface, 180f, 180f, true, Offset(gx - gr, gy - gr), Size(gr * 2, gr * 2))
+            scope.drawArc(SceneMaterials.steelHighlight(pal.isDark), 180f, 180f, false, Offset(gx - gr, gy - gr), Size(gr * 2, gr * 2), style = Stroke(3f))
+            val needleAng = (-PI / 2.0 + (state.emf * 0.09).coerceIn(-1.2, 1.2))
+            scope.drawLine(pal.primary, Offset(gx, gy), Offset(gx + (cos(needleAng) * gr * 0.82).toFloat(), gy + (sin(needleAng) * gr * 0.82).toFloat()), 3f)
+            scope.drawCircle(SceneMaterials.brassFill(pal.isDark), 5f, Offset(gx, gy))
+            scope.drawLabel("G (EMK)", gx, gy + 16f, pal.muted, 18f, Paint.Align.CENTER, mono = true)
 
-        // Galvanometer bar at top
-        val barW = (state.emf * 14.0).toFloat().coerceIn(-w * 0.35f, w * 0.35f)
-        scope.drawLine(pal.axis, Offset(cx, 22f), Offset(cx, 54f), 2f)
-        scope.drawRect(if (barW >= 0) pal.primary else pal.secondary, Offset(min(cx, cx + barW), 28f), Size(abs(barW), 18f))
+            // Connecting wires from coil to galvanometer
+            scope.drawLine(SceneMaterials.copperFill(pal.isDark), Offset(cx - 32f, cy - 52f), Offset(gx - 22f, gy), 2.2f)
+            scope.drawLine(SceneMaterials.copperFill(pal.isDark), Offset(cx + 32f, cy - 52f), Offset(gx + 22f, gy), 2.2f)
+
+            scope.drawCopperCoil(cx, cy, (params.num("turns", 20.0) / 5.0).toInt(), 82f, 112f, pal)
+            scope.drawBarMagnet(mx, cy, 88f, 34f, pal)
+        } else {
+            scope.drawGrid(pal)
+            for (i in -3..3) {
+                scope.drawOval(pal.secondary, Offset(cx + i * 10f - 8f, cy - 58f), Size(16f, 116f), style = Stroke(3f))
+            }
+            scope.drawRect(pal.red, Offset(mx - 44f, cy - 16f), Size(44f, 32f))
+            scope.drawRect(pal.primary, Offset(mx, cy - 16f), Size(44f, 32f))
+            scope.drawLabel("N", mx - 22f, cy + 8f, pal.bg, 22f, Paint.Align.CENTER)
+            scope.drawLabel("S", mx + 22f, cy + 8f, pal.bg, 22f, Paint.Align.CENTER)
+
+            val barW = (state.emf * 14.0).toFloat().coerceIn(-w * 0.35f, w * 0.35f)
+            scope.drawLine(pal.axis, Offset(cx, 22f), Offset(cx, 54f), 2f)
+            scope.drawRect(if (barW >= 0) pal.primary else pal.secondary, Offset(min(cx, cx + barW), 28f), Size(abs(barW), 18f))
+        }
     }
 
     override fun getReadouts(state: FaradayState, params: ParamsMap) = listOf(
@@ -397,7 +476,7 @@ val emWavePropagationSpec = object : ExperimentSpec<EmWaveState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: EmWaveState, params: ParamsMap, pal: CanvasPalette) {
-        scope.drawGrid(pal)
+        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "3D EM WAVE · E ⊥ B") else scope.drawGrid(pal)
         val cx = w / 2f; val cy = h / 2f; val sc = min(w, h) * 0.24f
         val k = params.num("k", 2.6)
         val amp = params.num("amp", 0.75)
@@ -414,17 +493,17 @@ val emWavePropagationSpec = object : ExperimentSpec<EmWaveState> {
             val pe = project3D(Vec3(x, v, 0.0), state.yaw, state.pitch, cx, cy, sc)
             val pb = project3D(Vec3(x, 0.0, v), state.yaw, state.pitch, cx, cy, sc)
             val p0 = project3D(Vec3(x, 0.0, 0.0), state.yaw, state.pitch, cx, cy, sc)
-            if (i % 6 == 0) {
-                scope.drawLine(pal.primary.copy(alpha = 0.5f), Offset(p0.x, p0.y), Offset(pe.x, pe.y), 1.5f)
-                scope.drawLine(pal.secondary.copy(alpha = 0.5f), Offset(p0.x, p0.y), Offset(pb.x, pb.y), 1.5f)
+            if (i % (if (pal.illustrated) 4 else 6) == 0) {
+                scope.drawLine(pal.primary.copy(alpha = 0.45f), Offset(p0.x, p0.y), Offset(pe.x, pe.y), 1.6f)
+                scope.drawLine(pal.secondary.copy(alpha = 0.45f), Offset(p0.x, p0.y), Offset(pb.x, pb.y), 1.6f)
             }
             if (i == 0) { ePath.moveTo(pe.x, pe.y); bPath.moveTo(pb.x, pb.y) }
             else { ePath.lineTo(pe.x, pe.y); bPath.lineTo(pb.x, pb.y) }
         }
-        scope.drawPath(ePath, pal.primary, style = Stroke(2.8f))
-        scope.drawPath(bPath, pal.secondary, style = Stroke(2.8f))
-        scope.drawLabel("E (ŷ)", 24f, 34f, pal.primary, 24f)
-        scope.drawLabel("B (ẑ)", 96f, 34f, pal.secondary, 24f)
+        scope.drawPath(ePath, pal.primary, style = Stroke(3f))
+        scope.drawPath(bPath, pal.secondary, style = Stroke(3f))
+        scope.drawLabel("E (ŷ)", 24f, h - 22f, pal.primary, 22f)
+        scope.drawLabel("B (ẑ)", 96f, h - 22f, pal.secondary, 22f)
     }
 
     override fun getReadouts(state: EmWaveState, params: ParamsMap): List<ReadoutItem> {

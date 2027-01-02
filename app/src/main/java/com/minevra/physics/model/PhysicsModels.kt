@@ -19,6 +19,11 @@ enum class AccentChoice(val key: String) {
     PURPLE("purple")
 }
 
+enum class RenderStyle(val key: String) {
+    ILLUSTRATED("illustrated"),
+    SCHEMATIC("schematic")
+}
+
 enum class ExperimentLevel {
     PART1, PART2
 }
@@ -118,7 +123,8 @@ data class CanvasPalette(
     val secondary: Color,  // Purple or Green
     val amber: Color,
     val red: Color,
-    val isDark: Boolean
+    val isDark: Boolean,
+    val illustrated: Boolean = true
 ) {
     fun seriesColor(index: Int): Color = when (index % 4) {
         0 -> primary
