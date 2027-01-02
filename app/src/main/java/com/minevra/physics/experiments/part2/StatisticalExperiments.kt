@@ -1,5 +1,6 @@
 package com.minevra.physics.experiments.part2
 
+import android.graphics.Paint
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -48,27 +49,67 @@ val ising2DSpec = object : ExperimentSpec<IsingState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: IsingState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
+        val temp = params.num("temp", 0.95)
+        val hField = params.num("hField", 0.0)
         if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "FERROMAGNETIC DOMAINS") else scope.drawGrid(pal)
+
         val n = state.n
-        val side = min(w, h) - (if (pal.illustrated) 54f else 28f)
-        val ox = (w - side) / 2f; val oy = (h - side) / 2f + (if (pal.illustrated) 8f else 0f)
+        val pad = if (pal.illustrated) 34f * d else 24f * d
+        val side = (min(w, h) - pad * 2f).coerceAtLeast(80f * d)
+        val ox = (w - side) / 2f
+        val oy = (h - side) / 2f + (if (pal.illustrated) 4f * d else 2f * d)
         val cw = side / n
+        val gap = (0.45f * d).coerceAtMost(cw * 0.14f)
+
+        if (pal.illustrated) {
+            // Cryostat metallic sample frame & external magnetic field coil rails
+            scope.drawRoundRect(
+                SceneMaterials.steelDark(pal.isDark),
+                Offset(ox - 8f * d, oy - 8f * d),
+                Size(side + 16f * d, side + 16f * d),
+                CornerRadius(7f * d, 7f * d)
+            )
+            if (abs(hField) > 0.05) {
+                val arrLen = (24f * d * abs(hField)).toFloat().coerceAtLeast(10f * d)
+                val dir = if (hField > 0) -1f else 1f
+                val bx = (ox - 18f * d).coerceAtLeast(12f * d)
+                scope.drawArrow(
+                    Offset(bx, oy + side * 0.5f - dir * arrLen * 0.5f),
+                    Offset(bx, oy + side * 0.5f + dir * arrLen * 0.5f),
+                    pal.amber, 2.2f * d, 7f * d, alreadyScaled = true
+                )
+            }
+        }
+
         for (y in 0 until n) {
             for (x in 0 until n) {
                 val up = state.spins[y * n + x] > 0
                 val col = if (pal.illustrated) {
-                    if (up) pal.primary else pal.secondary.copy(alpha = 0.28f)
+                    if (up) pal.primary else pal.secondary.copy(alpha = 0.34f)
                 } else {
-                    if (up) pal.primary else pal.surface
+                    if (up) pal.primary.copy(alpha = 0.88f) else pal.surface
                 }
-                scope.drawRect(col, Offset(ox + x * cw, oy + y * cw), Size(cw - 0.6f, cw - 0.6f))
+                scope.drawRect(col, Offset(ox + x * cw, oy + y * cw), Size(cw - gap, cw - gap))
             }
         }
+
         if (pal.illustrated) {
-            scope.drawRoundRect(SceneMaterials.steelHighlight(pal.isDark), Offset(ox - 3f, oy - 3f), Size(side + 6f, side + 6f), CornerRadius(5f, 5f), style = Stroke(3.5f))
+            scope.drawRoundRect(
+                SceneMaterials.brassFill(pal.isDark),
+                Offset(ox - 3f * d, oy - 3f * d),
+                Size(side + 6f * d, side + 6f * d),
+                CornerRadius(4f * d, 4f * d),
+                style = Stroke(2.2f * d)
+            )
         } else {
-            scope.drawRect(pal.axis, Offset(ox, oy), Size(side, side), style = Stroke(2f))
+            scope.drawRect(pal.axis, Offset(ox, oy), Size(side, side), style = Stroke(1.8f * d))
         }
+
+        val mag = state.spins.sum().toDouble() / state.spins.size
+        scope.drawCanvasTag("↑ +1", ox, oy - 12f * d, pal.primary, pal)
+        scope.drawCanvasTag("↓ -1", ox + 52f * d, oy - 12f * d, pal.secondary, pal)
+        scope.drawCanvasTag("M=${fmt(mag, 2)} | T/Tc=${fmt(temp, 2)}", ox + side, oy - 12f * d, pal.amber, pal, Paint.Align.RIGHT)
     }
 
     override fun getReadouts(state: IsingState, params: ParamsMap): List<ReadoutItem> {
@@ -80,7 +121,7 @@ val ising2DSpec = object : ExperimentSpec<IsingState> {
     }
 }
 
-// 53. Lennard-Jones Molecular Dynamics (Thermal Cell + Bonds)
+// 53. Lennard-Jones Molecular Dynamics (Thermal Cell + Van der Waals Bonds)
 class LjAtom(var x: Double, var y: Double, var vx: Double, var vy: Double)
 class LjState(val atoms: MutableList<LjAtom> = mutableListOf())
 
@@ -145,41 +186,63 @@ val lennardJonesMdSpec = object : ExperimentSpec<LjState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: LjState, params: ParamsMap, pal: CanvasPalette) {
-        val side = min(w, h) - (if (pal.illustrated) 54f else 32f)
-        val ox = (w - side) / 2f; val oy = (h - side) / 2f
+        val d = scope.dpPx
+        val pad = if (pal.illustrated) 30f * d else 22f * d
+        val side = (min(w, h) - pad * 2f).coerceAtLeast(80f * d)
+        val ox = (w - side) / 2f
+        val oy = (h - side) / 2f - (if (pal.illustrated) 6f * d else 0f)
         val temp = params.num("temp", 0.7)
 
         if (pal.illustrated) {
-            scope.drawLabBenchBackdrop(pal, oy + side + 16f)
-            scope.drawThermalPlate(ox + 12f, oy + side + 5f, side - 24f, 12f, hot = temp >= 0.7, pal = pal)
-            scope.drawRoundRect(pal.bg.copy(alpha = 0.85f), Offset(ox, oy), Size(side, side), CornerRadius(6f, 6f))
-            scope.drawRoundRect(SceneMaterials.steelHighlight(pal.isDark), Offset(ox, oy), Size(side, side), CornerRadius(6f, 6f), style = Stroke(3.5f))
-            // Van der Waals attraction bonds between close neighbors
-            for (i in state.atoms.indices) {
-                for (j in i + 1 until state.atoms.size) {
-                    val a = state.atoms[i]; val b = state.atoms[j]
-                    val dist = hypot(a.x - b.x, a.y - b.y)
-                    if (dist < 1.65) {
-                        scope.drawLine(
-                            pal.secondary.copy(alpha = ((1.65 - dist) * 0.55).toFloat()),
-                            Offset(ox + (a.x / 8.5 * side).toFloat(), oy + (a.y / 8.5 * side).toFloat()),
-                            Offset(ox + (b.x / 8.5 * side).toFloat(), oy + (b.y / 8.5 * side).toFloat()),
-                            1.8f
-                        )
-                    }
-                }
-            }
+            scope.drawLabBenchBackdrop(pal, oy + side + 18f * d)
+            scope.drawThermalPlate(ox + 10f * d, oy + side + 4f * d, side - 20f * d, 12f * d, hot = temp >= 0.7, pal = pal)
+            scope.drawRoundRect(pal.bg.copy(alpha = 0.88f), Offset(ox, oy), Size(side, side), CornerRadius(6f * d, 6f * d))
+            scope.drawRoundRect(SceneMaterials.steelHighlight(pal.isDark), Offset(ox, oy), Size(side, side), CornerRadius(6f * d, 6f * d), style = Stroke(3f * d))
         } else {
             scope.drawGrid(pal)
-            scope.drawRect(pal.axis, Offset(ox, oy), Size(side, side), style = Stroke(2f))
+            scope.drawRect(pal.axis, Offset(ox, oy), Size(side, side), style = Stroke(1.8f * d))
         }
 
+        // Van der Waals attraction bonds between close neighbors (visible in both modes)
+        for (i in state.atoms.indices) {
+            for (j in i + 1 until state.atoms.size) {
+                val a = state.atoms[i]; val b = state.atoms[j]
+                val dist = hypot(a.x - b.x, a.y - b.y)
+                if (dist < 1.65) {
+                    scope.drawLine(
+                        pal.secondary.copy(alpha = ((1.65 - dist) * 0.62).toFloat()),
+                        Offset(ox + (a.x / 8.5 * side).toFloat(), oy + (a.y / 8.5 * side).toFloat()),
+                        Offset(ox + (b.x / 8.5 * side).toFloat(), oy + (b.y / 8.5 * side).toFloat()),
+                        1.5f * d
+                    )
+                }
+            }
+        }
+
+        val atomR = (side / 26f).coerceIn(5.5f * d, 10f * d)
         state.atoms.forEach { a ->
             val sx = ox + (a.x / 8.5 * side).toFloat()
             val sy = oy + (a.y / 8.5 * side).toFloat()
-            if (pal.illustrated) scope.drawShadedBall(Offset(sx, sy), 9.5f, if (temp > 1.3) pal.amber else pal.primary)
-            else scope.drawCircle(pal.primary, 9f, Offset(sx, sy))
+            val spd = hypot(a.vx, a.vy)
+            val col = when {
+                spd > 1.8 -> pal.red
+                temp > 1.3 -> pal.amber
+                else -> pal.primary
+            }
+            if (pal.illustrated) {
+                scope.drawShadedBall(Offset(sx, sy), atomR, col, alreadyScaled = true)
+            } else {
+                scope.drawCircle(col.copy(alpha = 0.25f), atomR, Offset(sx, sy))
+                scope.drawCircle(col, atomR, Offset(sx, sy), style = Stroke(1.5f * d))
+            }
         }
+
+        val phaseLabel = when {
+            temp < 0.45 -> "Katı (Kristal)"
+            temp < 1.2 -> "Sıvı (Akışkan)"
+            else -> "Gaz (Buhar)"
+        }
+        scope.drawCanvasTag("T*=${fmt(temp, 1)} | $phaseLabel", ox + side, oy - 10f * d, if (temp > 1.3) pal.amber else pal.primary, pal, Paint.Align.RIGHT)
     }
 
     override fun getReadouts(state: LjState, params: ParamsMap): List<ReadoutItem> {
@@ -191,7 +254,7 @@ val lennardJonesMdSpec = object : ExperimentSpec<LjState> {
     }
 }
 
-// 54. Quantum Statistics (MB / FD / BE)
+// 54. Quantum Statistics (Split Physical Occupancy Wells + f(E) Distribution Curves)
 class QStatState(var dummy: Int = 0)
 
 val quantumStatisticsSpec = object : ExperimentSpec<QStatState> {
@@ -211,12 +274,75 @@ val quantumStatisticsSpec = object : ExperimentSpec<QStatState> {
     override fun step(state: QStatState, params: ParamsMap, dt: Double) {}
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: QStatState, params: ParamsMap, pal: CanvasPalette) {
-        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "QUANTUM OCCUPANCY f(E)") else scope.drawGrid(pal)
+        val d = scope.dpPx
         val kT = params.num("kT", 0.5)
         val mu = params.num("mu", 1.2)
-        val padL = 40f; val padB = h - 36f; val pw = w - 64f; val ph = h - 78f
-        scope.drawLine(pal.axis, Offset(padL, 38f), Offset(padL, padB), 1.5f)
-        scope.drawLine(pal.axis, Offset(padL, padB), Offset(padL + pw, padB), 1.5f)
+
+        if (pal.illustrated) {
+            scope.drawInstrumentBackdrop(pal, "QUANTUM OCCUPANCY")
+            // Top Split Diorama: 3 physical energy-level wells (FD Pauli, BE Condensate, MB Classical)
+            val wellTop = 28f * d
+            val wellH = h * 0.34f
+            val gapX = 8f * d
+            val leftM = 16f * d
+            val wellW = (w - leftM * 2f - gapX * 2f) / 3f
+
+            data class WellSpec(val title: String, val col: Color, val counts: IntArray)
+            val warm = (kT / 2.5).coerceIn(0.0, 1.0)
+            val fdCounts = if (warm < 0.45) intArrayOf(1, 1, 1, 1, 0) else intArrayOf(1, 1, 0, 1, 1)
+            val beCounts = if (warm < 0.45) intArrayOf(4, 1, 0, 0, 0) else intArrayOf(2, 2, 1, 0, 0)
+            val mbCounts = if (warm < 0.45) intArrayOf(2, 2, 1, 0, 0) else intArrayOf(1, 1, 1, 1, 1)
+
+            val wells = listOf(
+                WellSpec("FD (Pauli)", pal.primary, fdCounts),
+                WellSpec("BE (Yoğun)", pal.secondary, beCounts),
+                WellSpec("MB (Klasik)", pal.amber, mbCounts)
+            )
+            wells.forEachIndexed { idx, spec ->
+                val wx = leftM + idx * (wellW + gapX)
+                scope.drawRoundRect(
+                    pal.bg.copy(alpha = 0.72f),
+                    Offset(wx, wellTop),
+                    Size(wellW, wellH),
+                    CornerRadius(6f * d, 6f * d)
+                )
+                scope.drawRoundRect(
+                    spec.col.copy(alpha = 0.45f),
+                    Offset(wx, wellTop),
+                    Size(wellW, wellH),
+                    CornerRadius(6f * d, 6f * d),
+                    style = Stroke(1.3f * d)
+                )
+                scope.drawLabel(spec.title, wx + wellW * 0.5f, wellTop + 12f * d, spec.col, 9.5f * d, Paint.Align.CENTER, mono = true, alreadyScaled = true)
+                val levels = 5
+                val r = (3.4f * d).coerceAtMost(wellW * 0.08f)
+                for (lv in 0 until levels) {
+                    val ly = wellTop + wellH - 8f * d - lv * ((wellH - 22f * d) / levels)
+                    scope.drawLine(pal.muted.copy(alpha = 0.42f), Offset(wx + 8f * d, ly), Offset(wx + wellW - 8f * d, ly), 1.1f * d)
+                    val cnt = spec.counts[lv]
+                    for (p in 0 until cnt) {
+                        val px = wx + wellW * 0.5f + (p - (cnt - 1) * 0.5f) * (r * 2.5f)
+                        scope.drawShadedBall(Offset(px, ly - r - 0.8f * d), r, spec.col, alreadyScaled = true)
+                    }
+                }
+            }
+        } else {
+            scope.drawGrid(pal)
+        }
+
+        // Bottom (or full in schematic) f(E) curve plot
+        val padL = 32f * d
+        val plotTop = if (pal.illustrated) h * 0.46f else 26f * d
+        val padB = h - 24f * d
+        val pw = (w - padL - 18f * d).coerceAtLeast(40f * d)
+        val ph = (padB - plotTop).coerceAtLeast(40f * d)
+
+        scope.drawSchematicAxes(pal, padL, padB, padL + pw, plotTop, xLabel = "E (eV)", yLabel = "f(E)")
+
+        // f = 1 reference line (Pauli ceiling)
+        val yOne = padB - (1.0 / 2.5 * ph).toFloat()
+        scope.drawDashedLine(Offset(padL, yOne), Offset(padL + pw, yOne), pal.muted.copy(alpha = 0.55f), 1.2f * d, 5f * d, 4f * d, alreadyScaled = true)
+        scope.drawLabel("1", padL - 6f * d, yOne + 3.5f * d, pal.muted, 9.5f * d, Paint.Align.RIGHT, mono = true, alreadyScaled = true)
 
         val pFd = Path(); val pMb = Path(); val pBe = Path(); val fFd = Path()
         var startedBe = false
@@ -241,17 +367,21 @@ val quantumStatisticsSpec = object : ExperimentSpec<QStatState> {
             }
         }
         fFd.lineTo(padL + pw, padB); fFd.close()
-        if (pal.illustrated) {
-            scope.drawPath(fFd, pal.primary.copy(alpha = 0.16f))
-            val muX = padL + ((mu / 4.0) * pw).toFloat().coerceIn(0f, pw)
-            scope.drawDashedLine(Offset(muX, 38f), Offset(muX, padB), pal.muted)
+
+        val muX = padL + ((mu / 4.0) * pw).toFloat().coerceIn(0f, pw)
+        if (mu in 0.0..4.0) {
+            scope.drawDashedLine(Offset(muX, plotTop), Offset(muX, padB), pal.muted, 1.3f * d, 5f * d, 4f * d, alreadyScaled = true)
+            scope.drawLabel("μ", muX + 4f * d, plotTop + 12f * d, pal.muted, 10f * d, mono = true, alreadyScaled = true)
         }
-        scope.drawPath(pFd, pal.primary, style = Stroke(2.8f))
-        scope.drawPath(pBe, pal.secondary, style = Stroke(2.5f))
-        scope.drawPath(pMb, pal.amber, style = Stroke(2f))
-        scope.drawLabel("FD", 54f, 52f, pal.primary, 20f)
-        scope.drawLabel("BE", 94f, 52f, pal.secondary, 20f)
-        scope.drawLabel("MB", 134f, 52f, pal.amber, 20f)
+        if (pal.illustrated) scope.drawPath(fFd, pal.primary.copy(alpha = 0.16f))
+        scope.drawPath(pFd, pal.primary, style = Stroke(2.4f * d))
+        scope.drawPath(pBe, pal.secondary, style = Stroke(2.2f * d))
+        scope.drawPath(pMb, pal.amber, style = Stroke(1.8f * d))
+
+        val legY = plotTop + 14f * d
+        scope.drawCanvasTag("FD", padL + pw - 96f * d, legY, pal.primary, pal)
+        scope.drawCanvasTag("BE", padL + pw - 62f * d, legY, pal.secondary, pal)
+        scope.drawCanvasTag("MB", padL + pw - 28f * d, legY, pal.amber, pal)
     }
 
     override fun getReadouts(state: QStatState, params: ParamsMap) = listOf(
@@ -287,25 +417,42 @@ val randomWalkDiffusionSpec = object : ExperimentSpec<WalkState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: WalkState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
         val cx = w / 2f; val cy = h / 2f
-        val dishR = min(w, h) * 0.44f
+        val dishR = min(w, h) * 0.42f
+        val pxPerUnit = dishR / 36f
+
         if (pal.illustrated) {
-            scope.drawLabBenchBackdrop(pal, h * 0.94f)
-            // Glass microscope petri dish with fluid medium inside
-            scope.drawCircle(SceneMaterials.waterTop(pal.isDark).copy(alpha = 0.22f), dishR, Offset(cx, cy))
-            scope.drawCircle(SceneMaterials.glassBorder(pal.isDark), dishR, Offset(cx, cy), style = Stroke(4f))
-            scope.drawCircle(pal.muted.copy(alpha = 0.25f), dishR * 0.5f, Offset(cx, cy), style = Stroke(1f))
+            scope.drawLabBenchBackdrop(pal, h * 0.92f)
+            // Glass microscope petri dish with fluid medium & reticle rings
+            scope.drawCircle(SceneMaterials.waterTop(pal.isDark).copy(alpha = 0.25f), dishR, Offset(cx, cy))
+            scope.drawCircle(pal.muted.copy(alpha = 0.22f), dishR * 0.5f, Offset(cx, cy), style = Stroke(1.1f * d))
+            scope.drawCircle(SceneMaterials.glassBorder(pal.isDark), dishR, Offset(cx, cy), style = Stroke(3.6f * d))
+            scope.drawCircle(SceneMaterials.steelHighlight(pal.isDark).copy(alpha = 0.5f), dishR + 3f * d, Offset(cx, cy), style = Stroke(1.2f * d))
         } else {
             scope.drawGrid(pal)
+            scope.drawAxes(pal, cx, cy)
+            scope.drawCircle(pal.muted.copy(alpha = 0.30f), dishR, Offset(cx, cy), style = Stroke(1.2f * d))
         }
+
         val rms = sqrt(state.walkersX.indices.sumOf { state.walkersX[it].pow(2) + state.walkersY[it].pow(2) } / state.walkersX.size)
-        scope.drawCircle(pal.secondary.copy(alpha = 0.55f), (rms * 4.0).toFloat().coerceAtMost(dishR), Offset(cx, cy), style = Stroke(2.2f))
-        for (i in state.walkersX.indices) {
-            val x = cx + (state.walkersX[i] * 4.0).toFloat()
-            val y = cy + (state.walkersY[i] * 4.0).toFloat()
-            if (pal.illustrated) scope.drawShadedBall(Offset(x, y), 5f, pal.primary)
-            else scope.drawCircle(pal.primary, 4.5f, Offset(x, y))
+        val rmsPx = (rms * pxPerUnit).toFloat().coerceAtMost(dishR)
+        scope.drawCircle(pal.secondary.copy(alpha = 0.10f), rmsPx, Offset(cx, cy))
+        scope.drawCircle(pal.secondary.copy(alpha = 0.78f), rmsPx, Offset(cx, cy), style = Stroke(2.0f * d))
+        if (rmsPx > 12f * d) {
+            scope.drawArrow(Offset(cx, cy), Offset(cx + rmsPx * 0.707f, cy - rmsPx * 0.707f), pal.secondary, 1.8f * d, 6f * d, alreadyScaled = true)
         }
+
+        val dotR = 3.6f * d
+        for (i in state.walkersX.indices) {
+            val x = cx + (state.walkersX[i] * pxPerUnit).toFloat()
+            val y = cy + (state.walkersY[i] * pxPerUnit).toFloat()
+            if (hypot(x - cx, y - cy) <= dishR * 1.15f) {
+                if (pal.illustrated) scope.drawShadedBall(Offset(x, y), dotR, pal.primary, alreadyScaled = true)
+                else scope.drawCircle(pal.primary, dotR * 0.85f, Offset(x, y))
+            }
+        }
+        scope.drawCanvasTag("r_rms = ${fmt(rms, 1)} | N = ${state.steps}", 12f * d, 20f * d, pal.secondary, pal)
     }
 
     override fun getReadouts(state: WalkState, params: ParamsMap): List<ReadoutItem> {
@@ -360,28 +507,53 @@ val percolationTheorySpec = object : ExperimentSpec<PercolationState> {
     override fun step(state: PercolationState, params: ParamsMap, dt: Double) {}
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: PercolationState, params: ParamsMap, pal: CanvasPalette) {
-        if (pal.illustrated) scope.drawLabBenchBackdrop(pal, h * 0.92f) else scope.drawGrid(pal)
+        val d = scope.dpPx
+        val p = params.num("p", 0.60)
+        if (pal.illustrated) scope.drawLabBenchBackdrop(pal, h * 0.90f) else scope.drawGrid(pal)
+
         val n = state.n
-        val side = min(w, h) - (if (pal.illustrated) 52f else 28f)
-        val ox = (w - side) / 2f; val oy = (h - side) / 2f + (if (pal.illustrated) 8f else 0f)
+        val pad = if (pal.illustrated) 30f * d else 22f * d
+        val side = (min(w, h) - pad * 2f).coerceAtLeast(80f * d)
+        val ox = (w - side) / 2f
+        val oy = (h - side) / 2f + (if (pal.illustrated) 4f * d else 2f * d)
         val cw = side / n
+        val gap = (0.45f * d).coerceAtMost(cw * 0.14f)
 
         if (pal.illustrated) {
-            // Top liquid feed basin
-            scope.drawRect(pal.primary.copy(alpha = 0.45f), Offset(ox, oy - 12f), Size(side, 12f))
+            // Top liquid reservoir tank feeding porous bed
+            scope.drawRoundRect(pal.primary.copy(alpha = 0.55f), Offset(ox, oy - 12f * d), Size(side, 12f * d), CornerRadius(3f * d, 3f * d))
+            scope.drawRect(SceneMaterials.glassBorder(pal.isDark), Offset(ox, oy - 12f * d), Size(side, 12f * d), style = Stroke(1.5f * d))
+            // Bottom drain collector trough (fills green if percolates!)
+            val outCol = if (state.percolates) pal.primary.copy(alpha = 0.72f) else pal.surface.copy(alpha = 0.55f)
+            scope.drawRoundRect(outCol, Offset(ox + side * 0.15f, oy + side), Size(side * 0.70f, 9f * d), CornerRadius(3f * d, 3f * d))
+            scope.drawRoundRect(SceneMaterials.steelHighlight(pal.isDark), Offset(ox + side * 0.15f, oy + side), Size(side * 0.70f, 9f * d), CornerRadius(3f * d, 3f * d), style = Stroke(1.4f * d))
         }
+
         for (y in 0 until n) {
             for (x in 0 until n) {
                 val i = y * n + x
                 val col = when {
                     state.wet[i] -> pal.primary
-                    state.open[i] -> if (pal.illustrated) SceneMaterials.earthBody(pal.isDark).copy(alpha = 0.35f) else pal.surface
+                    state.open[i] -> if (pal.illustrated) SceneMaterials.earthBody(pal.isDark).copy(alpha = 0.42f) else pal.surface
                     else -> if (pal.illustrated) SceneMaterials.earthDeep(pal.isDark) else pal.bg
                 }
-                scope.drawRect(col, Offset(ox + x * cw, oy + y * cw), Size(cw - 0.8f, cw - 0.8f))
+                scope.drawRect(col, Offset(ox + x * cw, oy + y * cw), Size(cw - gap, cw - gap))
             }
         }
-        scope.drawRect(if (pal.illustrated) SceneMaterials.steelHighlight(pal.isDark) else pal.axis, Offset(ox, oy), Size(side, side), style = Stroke(if (pal.illustrated) 3f else 2f))
+        scope.drawRect(
+            if (pal.illustrated) SceneMaterials.steelHighlight(pal.isDark) else pal.axis,
+            Offset(ox, oy),
+            Size(side, side),
+            style = Stroke(if (pal.illustrated) 2.6f * d else 1.8f * d)
+        )
+        scope.drawCanvasTag(
+            "p=${fmt(p, 2)} (pc≈0.59) | ${if (state.percolates) "SIZMA VAR" else "TIKALI"}",
+            ox + side * 0.5f,
+            16f * d,
+            if (state.percolates) pal.primary else pal.amber,
+            pal,
+            Paint.Align.CENTER
+        )
     }
 
     override fun getReadouts(state: PercolationState, params: ParamsMap) = listOf(

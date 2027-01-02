@@ -13,7 +13,7 @@ import com.minevra.physics.ui.*
 import kotlin.math.*
 import kotlin.random.Random
 
-// 45. 1D Time-Dependent Schrödinger Solver (Quantum Barrier Chamber)
+// 45. 1D Time-Dependent Schrödinger Solver
 class SchrodingerState(var t: Double = 0.0)
 
 val schrodinger1DSpec = object : ExperimentSpec<SchrodingerState> {
@@ -36,24 +36,20 @@ val schrodinger1DSpec = object : ExperimentSpec<SchrodingerState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: SchrodingerState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
         if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "QUANTUM TUNNELING") else scope.drawGrid(pal)
         val v0 = params.num("v0", 5.0)
         val k0 = params.num("k0", 4.5)
         val e = 0.35 * k0 * k0
         val trans = if (e >= v0) 0.85 else exp(-0.9 * sqrt((v0 - e).coerceAtLeast(0.0))).coerceIn(0.04, 0.85)
         val refl = 1.0 - trans
-        val baseY = h * 0.78f
+        val baseY = h * 0.80f
 
         val bx = w * 0.46f; val bw = w * 0.08f
-        val bh = (v0 / 10.0 * h * 0.52).toFloat()
-        if (pal.illustrated) {
-            scope.drawRoundRect(pal.secondary.copy(alpha = 0.28f), Offset(bx, baseY - bh), Size(bw, bh), CornerRadius(4f, 4f))
-            scope.drawRoundRect(pal.secondary, Offset(bx, baseY - bh), Size(bw, bh), CornerRadius(4f, 4f), style = Stroke(2.2f))
-            scope.drawLabel("V₀", bx + bw / 2f, baseY - bh - 8f, pal.secondary, 19f, Paint.Align.CENTER)
-        } else {
-            scope.drawRect(pal.secondary.copy(alpha = 0.25f), Offset(bx, baseY - bh), Size(bw, bh))
-            scope.drawRect(pal.secondary, Offset(bx, baseY - bh), Size(bw, bh), style = Stroke(2f))
-        }
+        val bh = (v0 / 10.0 * h * 0.50).toFloat()
+        scope.drawRoundRect(pal.secondary.copy(alpha = 0.25f), Offset(bx, baseY - bh), Size(bw, bh), CornerRadius(3.5f * d, 3.5f * d))
+        scope.drawRoundRect(pal.secondary, Offset(bx, baseY - bh), Size(bw, bh), CornerRadius(3.5f * d, 3.5f * d), style = Stroke(2f * d))
+        scope.drawCanvasTag("V₀=${fmt(v0, 1)}eV", bx + bw / 2f, baseY - bh - 12f * d, pal.secondary, pal, Paint.Align.CENTER)
 
         val xCenter = 0.15 + state.t * 0.18
         val hit = xCenter > 0.48
@@ -70,7 +66,7 @@ val schrodinger1DSpec = object : ExperimentSpec<SchrodingerState> {
                 refl * exp(-((u - xR) / 0.08).pow(2)) + trans * exp(-((u - xT) / 0.08).pow(2))
             }
             val sx = (u * w).toFloat()
-            val sy = baseY - (prob * h * 0.52).toFloat()
+            val sy = baseY - (prob * h * 0.50).toFloat()
             if (i == 0) {
                 path.moveTo(sx, sy); fill.moveTo(sx, baseY); fill.lineTo(sx, sy)
             } else {
@@ -78,9 +74,9 @@ val schrodinger1DSpec = object : ExperimentSpec<SchrodingerState> {
             }
         }
         fill.lineTo(w, baseY); fill.close()
-        scope.drawLine(pal.axis, Offset(14f, baseY), Offset(w - 14f, baseY), 1.5f)
+        scope.drawSchematicAxes(pal, 16f * d, baseY, w - 12f * d, 26f * d, "x", "|ψ|²")
         if (pal.illustrated) scope.drawPath(fill, pal.primary.copy(alpha = 0.22f))
-        scope.drawPath(path, pal.primary, style = Stroke(2.8f))
+        scope.drawPath(path, pal.primary, style = Stroke(2.5f * d))
     }
 
     override fun getReadouts(state: SchrodingerState, params: ParamsMap): List<ReadoutItem> {
@@ -95,7 +91,7 @@ val schrodinger1DSpec = object : ExperimentSpec<SchrodingerState> {
     }
 }
 
-// 46. Uncertainty Principle & Wave Packet
+// 46. Uncertainty Principle & Wave Packet (with Caliper Width Arrows)
 class UncertaintyState(var dummy: Int = 0)
 
 val uncertaintyFourierSpec = object : ExperimentSpec<UncertaintyState> {
@@ -114,9 +110,11 @@ val uncertaintyFourierSpec = object : ExperimentSpec<UncertaintyState> {
     override fun step(state: UncertaintyState, params: ParamsMap, dt: Double) {}
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: UncertaintyState, params: ParamsMap, pal: CanvasPalette) {
-        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "FOURIER DUAL ANALYZER") else scope.drawGrid(pal)
+        val d = scope.dpPx
+        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "HEISENBERG DUAL ANALYZER") else scope.drawGrid(pal)
         val sx = params.num("sigma", 0.5)
         val sp = 0.5 / sx
+        val padX = 20f * d; val pw = w - 2 * padX
         val topBase = h * 0.46f; val botBase = h * 0.86f
         val p1 = Path(); val p2 = Path(); val f1 = Path(); val f2 = Path()
         val n = 100
@@ -124,7 +122,7 @@ val uncertaintyFourierSpec = object : ExperimentSpec<UncertaintyState> {
             val u = (i.toDouble() / n) * 6.0 - 3.0
             val y1 = exp(-(u * u) / (2 * sx * sx))
             val y2 = exp(-(u * u) / (2 * sp * sp))
-            val px = 24f + (i.toFloat() / n) * (w - 48f)
+            val px = padX + (i.toFloat() / n) * pw
             val sy1 = topBase - (y1 * h * 0.28).toFloat()
             val sy2 = botBase - (y2 * h * 0.28).toFloat()
             if (i == 0) {
@@ -136,18 +134,28 @@ val uncertaintyFourierSpec = object : ExperimentSpec<UncertaintyState> {
                 f1.lineTo(px, sy1); f2.lineTo(px, sy2)
             }
         }
-        f1.lineTo(w - 24f, topBase); f1.close()
-        f2.lineTo(w - 24f, botBase); f2.close()
-        scope.drawLine(pal.axis, Offset(24f, topBase), Offset(w - 24f, topBase), 1.5f)
-        scope.drawLine(pal.axis, Offset(24f, botBase), Offset(w - 24f, botBase), 1.5f)
+        f1.lineTo(padX + pw, topBase); f1.close()
+        f2.lineTo(padX + pw, botBase); f2.close()
+        scope.drawLine(pal.axis, Offset(padX, topBase), Offset(padX + pw, topBase), 1.6f * d)
+        scope.drawLine(pal.axis, Offset(padX, botBase), Offset(padX + pw, botBase), 1.6f * d)
         if (pal.illustrated) {
-            scope.drawPath(f1, pal.primary.copy(alpha = 0.22f))
-            scope.drawPath(f2, pal.secondary.copy(alpha = 0.22f))
+            scope.drawPath(f1, pal.primary.copy(alpha = 0.24f))
+            scope.drawPath(f2, pal.secondary.copy(alpha = 0.24f))
         }
-        scope.drawPath(p1, pal.primary, style = Stroke(2.8f))
-        scope.drawPath(p2, pal.secondary, style = Stroke(2.8f))
-        scope.drawLabel("|ψ(x)|²", 30f, 52f, pal.primary, 21f)
-        scope.drawLabel("|φ(p)|²", 30f, h * 0.58f, pal.secondary, 21f)
+        scope.drawPath(p1, pal.primary, style = Stroke(2.5f * d))
+        scope.drawPath(p2, pal.secondary, style = Stroke(2.5f * d))
+
+        // Live Δx and Δp width caliper indicators
+        val cx = w / 2f
+        val dxPx = (sx / 3.0 * (pw / 2f)).toFloat().coerceIn(8f * d, pw * 0.45f)
+        val dpPx = (sp / 3.0 * (pw / 2f)).toFloat().coerceIn(8f * d, pw * 0.45f)
+        scope.drawArrow(Offset(cx, topBase - h * 0.14f), Offset(cx + dxPx, topBase - h * 0.14f), pal.amber, 1.6f * d, 5.5f * d, alreadyScaled = true)
+        scope.drawArrow(Offset(cx, topBase - h * 0.14f), Offset(cx - dxPx, topBase - h * 0.14f), pal.amber, 1.6f * d, 5.5f * d, alreadyScaled = true)
+        scope.drawArrow(Offset(cx, botBase - h * 0.14f), Offset(cx + dpPx, botBase - h * 0.14f), pal.amber, 1.6f * d, 5.5f * d, alreadyScaled = true)
+        scope.drawArrow(Offset(cx, botBase - h * 0.14f), Offset(cx - dpPx, botBase - h * 0.14f), pal.amber, 1.6f * d, 5.5f * d, alreadyScaled = true)
+
+        scope.drawCanvasTag("|ψ(x)|²  Δx=${fmt(sx, 2)}", 20f * d, 38f * d, pal.primary, pal)
+        scope.drawCanvasTag("|φ(p)|²  Δp=${fmt(sp, 2)}", 20f * d, h * 0.54f, pal.secondary, pal)
     }
 
     override fun getReadouts(state: UncertaintyState, params: ParamsMap): List<ReadoutItem> {
@@ -161,7 +169,7 @@ val uncertaintyFourierSpec = object : ExperimentSpec<UncertaintyState> {
     }
 }
 
-// 47. Hydrogen Orbitals (3D Quantum Cloud)
+// 47. Hydrogen Orbitals (3D)
 class OrbitalState(var yaw: Double = 0.5, var pitch: Double = 0.3, val pts: MutableList<Pair<Vec3, Boolean>> = mutableListOf())
 
 val hydrogenOrbitalsSpec = object : ExperimentSpec<OrbitalState> {
@@ -181,7 +189,7 @@ val hydrogenOrbitalsSpec = object : ExperimentSpec<OrbitalState> {
         val st = OrbitalState()
         val rng = Random(7)
         var tries = 0
-        while (st.pts.size < 420 && tries < 25000) {
+        while (st.pts.size < 460 && tries < 26000) {
             tries++
             val x = rng.nextDouble(-2.0, 2.0)
             val y = rng.nextDouble(-2.0, 2.0)
@@ -207,22 +215,20 @@ val hydrogenOrbitalsSpec = object : ExperimentSpec<OrbitalState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: OrbitalState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
         val cx = w / 2f; val cy = h / 2f; val sc = min(w, h) * 0.24f
-        if (pal.illustrated) {
-            scope.drawSpaceBackdrop(pal)
-            // 3D reference axes
-            val o = project3D(Vec3(0.0, 0.0, 0.0), state.yaw, state.pitch, cx, cy, sc)
-            listOf(Vec3(1.8, 0.0, 0.0), Vec3(0.0, 1.8, 0.0), Vec3(0.0, 0.0, 1.8)).forEach { v ->
-                val p = project3D(v, state.yaw, state.pitch, cx, cy, sc)
-                scope.drawLine(pal.muted.copy(alpha = 0.28f), Offset(o.x, o.y), Offset(p.x, p.y), 1.3f)
-            }
-            scope.drawShadedBall(Offset(o.x, o.y), 7f, Color(0xFFDC4A3E))
-        } else {
-            scope.drawGrid(pal)
+        if (pal.illustrated) scope.drawSpaceBackdrop(pal) else scope.drawGrid(pal)
+        val o = project3D(Vec3(0.0, 0.0, 0.0), state.yaw, state.pitch, cx, cy, sc)
+        listOf(Vec3(1.8, 0.0, 0.0), Vec3(0.0, 1.8, 0.0), Vec3(0.0, 0.0, 1.8)).forEach { v ->
+            val p = project3D(v, state.yaw, state.pitch, cx, cy, sc)
+            scope.drawLine(pal.muted.copy(alpha = 0.35f), Offset(o.x, o.y), Offset(p.x, p.y), 1.3f * d)
         }
+        if (pal.illustrated) scope.drawShadedBall(Offset(o.x, o.y), 6f * d, Color(0xFFDC4A3E), alreadyScaled = true)
+        else scope.drawCircle(pal.amber, 5f * d, Offset(o.x, o.y))
+
         state.pts.forEach { (v, pos) ->
             val p = project3D(v, state.yaw, state.pitch, cx, cy, sc)
-            scope.drawCircle(if (pos) pal.primary.copy(alpha = 0.72f) else pal.secondary.copy(alpha = 0.72f), 3.3f, Offset(p.x, p.y))
+            scope.drawCircle(if (pos) pal.primary.copy(alpha = 0.72f) else pal.secondary.copy(alpha = 0.72f), 2.6f * d, Offset(p.x, p.y))
         }
     }
 
@@ -236,7 +242,7 @@ val hydrogenOrbitalsSpec = object : ExperimentSpec<OrbitalState> {
     }
 }
 
-// 48. Stern-Gerlach Experiment (Silver Oven + Inhomogeneous Magnet + Glass Screen)
+// 48. Stern-Gerlach Experiment
 class SgAtom(var x: Float, var y: Float, val up: Boolean)
 class SternGerlachState(var upCount: Int = 0, var downCount: Int = 0, val atoms: MutableList<SgAtom> = mutableListOf(), var timer: Double = 0.0)
 
@@ -277,36 +283,34 @@ val sternGerlachSpec = object : ExperimentSpec<SternGerlachState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: SternGerlachState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
         if (pal.illustrated) {
             scope.drawLabBenchBackdrop(pal, h * 0.86f)
-            // Heated silver atom oven on left
-            scope.drawRoundRect(SceneMaterials.steelDark(pal.isDark), Offset(16f, h * 0.38f), Size(w * 0.14f, h * 0.24f), CornerRadius(6f, 6f))
-            scope.drawRect(pal.amber.copy(alpha = 0.6f), Offset(16f + w * 0.14f - 5f, h * 0.46f), Size(5f, h * 0.08f))
-            scope.drawLabel("Ag", 16f + w * 0.07f, h * 0.53f, Color.White, 20f, Paint.Align.CENTER)
-            // Wedge-shaped N pole (top) & flat S pole (bottom) magnet
+            scope.drawRoundRect(SceneMaterials.steelDark(pal.isDark), Offset(10f * d, h * 0.38f), Size(w * 0.14f, h * 0.24f), CornerRadius(5f * d, 5f * d))
+            scope.drawRect(pal.amber.copy(alpha = 0.7f), Offset(10f * d + w * 0.14f - 4f * d, h * 0.46f), Size(4f * d, h * 0.08f))
+            scope.drawLabel("Ag", 10f * d + w * 0.07f, h * 0.53f, Color.White, 11f * d, Paint.Align.CENTER, alreadyScaled = true)
             val nPole = Path().apply {
                 moveTo(w * 0.36f, h * 0.18f); lineTo(w * 0.58f, h * 0.18f)
                 lineTo(w * 0.58f, h * 0.34f); lineTo(w * 0.47f, h * 0.44f); lineTo(w * 0.36f, h * 0.34f); close()
             }
             scope.drawPath(nPole, Color(0xFFDC4A3E))
-            scope.drawLabel("N", w * 0.47f, h * 0.31f, Color.White, 20f, Paint.Align.CENTER)
-            scope.drawRoundRect(pal.primary, Offset(w * 0.36f, h * 0.60f), Size(w * 0.22f, h * 0.18f), CornerRadius(4f, 4f))
-            scope.drawLabel("S", w * 0.47f, h * 0.72f, pal.bg, 20f, Paint.Align.CENTER)
-            // Glass detector plate with accumulated silver spots
-            scope.drawRoundRect(SceneMaterials.glassTint(pal.isDark), Offset(w * 0.84f, h * 0.14f), Size(14f, h * 0.70f), CornerRadius(3f, 3f))
-            scope.drawRoundRect(SceneMaterials.glassBorder(pal.isDark), Offset(w * 0.84f, h * 0.14f), Size(14f, h * 0.70f), CornerRadius(3f, 3f), style = Stroke(1.8f))
-            if (state.upCount > 0) scope.drawCircle(pal.primary, (4f + min(8f, state.upCount * 0.18f)), Offset(w * 0.86f, h * 0.24f))
-            if (state.downCount > 0) scope.drawCircle(pal.secondary, (4f + min(8f, state.downCount * 0.18f)), Offset(w * 0.86f, h * 0.76f))
+            scope.drawLabel("N", w * 0.47f, h * 0.31f, Color.White, 11.5f * d, Paint.Align.CENTER, alreadyScaled = true)
+            scope.drawRoundRect(pal.primary, Offset(w * 0.36f, h * 0.60f), Size(w * 0.22f, h * 0.18f), CornerRadius(4f * d, 4f * d))
+            scope.drawLabel("S", w * 0.47f, h * 0.72f, pal.bg, 11.5f * d, Paint.Align.CENTER, alreadyScaled = true)
+            scope.drawRoundRect(SceneMaterials.glassTint(pal.isDark), Offset(w * 0.84f, h * 0.14f), Size(11f * d, h * 0.70f), CornerRadius(3f * d, 3f * d))
+            scope.drawRoundRect(SceneMaterials.glassBorder(pal.isDark), Offset(w * 0.84f, h * 0.14f), Size(11f * d, h * 0.70f), CornerRadius(3f * d, 3f * d), style = Stroke(1.6f * d))
         } else {
             scope.drawGrid(pal)
-            scope.drawRect(pal.surface, Offset(w * 0.36f, h * 0.25f), Size(w * 0.22f, h * 0.50f))
-            scope.drawRect(pal.axis, Offset(w * 0.36f, h * 0.25f), Size(w * 0.22f, h * 0.50f), style = Stroke(2f))
-            scope.drawLabel("SG", w * 0.47f, h * 0.52f, pal.muted, 26f, Paint.Align.CENTER)
-            scope.drawLine(pal.axis, Offset(w * 0.86f, h * 0.14f), Offset(w * 0.86f, h * 0.86f), 4f)
+            scope.drawRoundRect(pal.surface, Offset(w * 0.36f, h * 0.24f), Size(w * 0.22f, h * 0.52f), CornerRadius(5f * d, 5f * d))
+            scope.drawRoundRect(pal.axis, Offset(w * 0.36f, h * 0.24f), Size(w * 0.22f, h * 0.52f), CornerRadius(5f * d, 5f * d), style = Stroke(2f * d))
+            scope.drawLabel("SG", w * 0.47f, h * 0.52f, pal.muted, 14f * d, Paint.Align.CENTER, alreadyScaled = true)
+            scope.drawLine(pal.axis, Offset(w * 0.86f, h * 0.14f), Offset(w * 0.86f, h * 0.86f), 3f * d)
         }
+        if (state.upCount > 0) scope.drawCircle(pal.primary, (3.5f + min(7f, state.upCount * 0.15f)) * d, Offset(w * 0.86f, h * 0.24f))
+        if (state.downCount > 0) scope.drawCircle(pal.secondary, (3.5f + min(7f, state.downCount * 0.15f)) * d, Offset(w * 0.86f, h * 0.76f))
         state.atoms.forEach { a ->
-            if (pal.illustrated) scope.drawShadedBall(Offset(a.x * w, a.y * h), 5f, if (a.up) pal.primary else pal.secondary)
-            else scope.drawCircle(if (a.up) pal.primary else pal.secondary, 4.5f, Offset(a.x * w, a.y * h))
+            if (pal.illustrated) scope.drawShadedBall(Offset(a.x * w, a.y * h), 4.5f * d, if (a.up) pal.primary else pal.secondary, alreadyScaled = true)
+            else scope.drawCircle(if (a.up) pal.primary else pal.secondary, 4f * d, Offset(a.x * w, a.y * h))
         }
     }
 
@@ -342,13 +346,15 @@ val blochSphereQubitSpec = object : ExperimentSpec<BlochState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: BlochState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
         val cx = w / 2f; val cy = h / 2f; val sc = min(w, h) * 0.34f
         if (pal.illustrated) {
             scope.drawInstrumentBackdrop(pal, "BLOCH SPHERE · QUBIT")
             scope.drawCircle(SceneMaterials.glassTint(pal.isDark), sc * 0.96f, Offset(cx, cy))
-            scope.drawCircle(SceneMaterials.glassBorder(pal.isDark), sc * 0.96f, Offset(cx, cy), style = Stroke(1.8f))
+            scope.drawCircle(SceneMaterials.glassBorder(pal.isDark), sc * 0.96f, Offset(cx, cy), style = Stroke(1.6f * d))
         } else {
             scope.drawGrid(pal)
+            scope.drawCircle(pal.axis.copy(alpha = 0.5f), sc * 0.96f, Offset(cx, cy), style = Stroke(1.4f * d))
         }
 
         val eq = Path(); val mer = Path()
@@ -359,21 +365,22 @@ val blochSphereQubitSpec = object : ExperimentSpec<BlochState> {
             if (i == 0) { eq.moveTo(pE.x, pE.y); mer.moveTo(pM.x, pM.y) }
             else { eq.lineTo(pE.x, pE.y); mer.lineTo(pM.x, pM.y) }
         }
-        scope.drawPath(eq, pal.axis.copy(alpha = 0.6f), style = Stroke(1.5f))
-        scope.drawPath(mer, pal.axis.copy(alpha = 0.6f), style = Stroke(1.5f))
+        scope.drawPath(eq, pal.axis.copy(alpha = 0.6f), style = Stroke(1.3f * d))
+        scope.drawPath(mer, pal.axis.copy(alpha = 0.6f), style = Stroke(1.3f * d))
 
         val nPole = project3D(Vec3(0.0, 1.15, 0.0), state.yaw, state.pitch, cx, cy, sc)
         val sPole = project3D(Vec3(0.0, -1.15, 0.0), state.yaw, state.pitch, cx, cy, sc)
-        scope.drawLabel("|0>", nPole.x, nPole.y, pal.muted, 21f, Paint.Align.CENTER)
-        scope.drawLabel("|1>", sPole.x, sPole.y + 12f, pal.muted, 21f, Paint.Align.CENTER)
+        scope.drawCanvasTag("|0>", nPole.x, nPole.y, pal.primary, pal, Paint.Align.CENTER)
+        scope.drawCanvasTag("|1>", sPole.x, sPole.y + 8f * d, pal.secondary, pal, Paint.Align.CENTER)
 
         val th = Math.toRadians(params.num("theta", 60.0))
         val ph = Math.toRadians(params.num("phi", 45.0))
         val v = Vec3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph))
         val o = project3D(Vec3(0.0, 0.0, 0.0), state.yaw, state.pitch, cx, cy, sc)
         val tip = project3D(v, state.yaw, state.pitch, cx, cy, sc)
-        scope.drawArrow(Offset(o.x, o.y), Offset(tip.x, tip.y), pal.primary, 3.5f, 12f)
-        if (pal.illustrated) scope.drawShadedBall(Offset(tip.x, tip.y), 7.5f, pal.secondary) else scope.drawCircle(pal.secondary, 6f, Offset(tip.x, tip.y))
+        scope.drawArrow(Offset(o.x, o.y), Offset(tip.x, tip.y), pal.primary, 2.8f * d, 9f * d, alreadyScaled = true)
+        if (pal.illustrated) scope.drawShadedBall(Offset(tip.x, tip.y), 6.5f * d, pal.secondary, alreadyScaled = true)
+        else scope.drawCircle(pal.secondary, 5.5f * d, Offset(tip.x, tip.y))
     }
 
     override fun getReadouts(state: BlochState, params: ParamsMap): List<ReadoutItem> {
@@ -414,9 +421,10 @@ val quantumHarmonicSpec = object : ExperimentSpec<QhoState> {
     }
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: QhoState, params: ParamsMap, pal: CanvasPalette) {
+        val d = scope.dpPx
         if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "HARMONIC POTENTIAL WELL") else scope.drawGrid(pal)
         val n = params.num("n", 2.0).toInt()
-        val padL = 32f; val pw = w - 64f; val baseY = h * 0.85f
+        val padL = 24f * d; val pw = w - 48f * d; val baseY = h * 0.85f
 
         val pot = Path()
         for (i in 0..80) {
@@ -425,18 +433,16 @@ val quantumHarmonicSpec = object : ExperimentSpec<QhoState> {
             val sy = baseY - (0.5 * x * x / 6.5 * h * 0.72).toFloat()
             if (i == 0) pot.moveTo(sx, sy) else pot.lineTo(sx, sy)
         }
-        scope.drawPath(pot, pal.axis, style = Stroke(2.2f))
+        scope.drawPath(pot, pal.axis, style = Stroke(2f * d))
 
-        if (pal.illustrated) {
-            // Energy ladder rungs for all n=0..5
-            for (lv in 0..5) {
-                val ly = baseY - ((lv + 0.5) / 6.5 * h * 0.72).toFloat()
-                scope.drawLine(pal.muted.copy(alpha = if (lv == n) 0.7f else 0.22f), Offset(padL + pw * 0.15f, ly), Offset(padL + pw * 0.85f, ly), 1.4f)
-            }
+        for (lv in 0..5) {
+            val ly = baseY - ((lv + 0.5) / 6.5 * h * 0.72).toFloat()
+            scope.drawLine(pal.muted.copy(alpha = if (lv == n) 0.75f else 0.25f), Offset(padL + pw * 0.14f, ly), Offset(padL + pw * 0.86f, ly), 1.3f * d)
         }
 
         val energyY = baseY - ((n + 0.5) / 6.5 * h * 0.72).toFloat()
-        scope.drawDashedLine(Offset(padL, energyY), Offset(padL + pw, energyY), pal.muted)
+        scope.drawDashedLine(Offset(padL, energyY), Offset(padL + pw, energyY), pal.muted, 1.3f * d, 5f * d, 4f * d, alreadyScaled = true)
+        scope.drawCanvasTag("E$n", w - 20f * d, energyY, pal.amber, pal, Paint.Align.RIGHT)
 
         val psiPath = Path(); val probPath = Path(); val probFill = Path()
         val norm = sqrt(2.0.pow(n) * (1..max(1, n)).fold(1.0) { acc, k -> acc * k })
@@ -445,8 +451,8 @@ val quantumHarmonicSpec = object : ExperimentSpec<QhoState> {
             val x = -3.5 + 7.0 * i / 100.0
             val psi = hermite(n, x) * exp(-0.5 * x * x) / norm
             val sx = padL + (i / 100f) * pw
-            val syPsi = energyY - (psi * phase * 64.0).toFloat()
-            val syProb = energyY - (psi * psi * 72.0).toFloat()
+            val syPsi = energyY - (psi * phase * 38f * d).toFloat()
+            val syProb = energyY - (psi * psi * 44f * d).toFloat()
             if (i == 0) {
                 psiPath.moveTo(sx, syPsi); probPath.moveTo(sx, syProb)
                 probFill.moveTo(sx, energyY); probFill.lineTo(sx, syProb)
@@ -455,9 +461,9 @@ val quantumHarmonicSpec = object : ExperimentSpec<QhoState> {
             }
         }
         probFill.lineTo(padL + pw, energyY); probFill.close()
-        if (pal.illustrated) scope.drawPath(probFill, pal.secondary.copy(alpha = 0.22f))
-        scope.drawPath(probPath, pal.secondary, style = Stroke(2f))
-        scope.drawPath(psiPath, pal.primary, style = Stroke(2.6f))
+        if (pal.illustrated) scope.drawPath(probFill, pal.secondary.copy(alpha = 0.24f))
+        scope.drawPath(probPath, pal.secondary, style = Stroke(1.9f * d))
+        scope.drawPath(psiPath, pal.primary, style = Stroke(2.4f * d))
     }
 
     override fun getReadouts(state: QhoState, params: ParamsMap): List<ReadoutItem> {
@@ -470,7 +476,7 @@ val quantumHarmonicSpec = object : ExperimentSpec<QhoState> {
     }
 }
 
-// 51. Bell Inequality (CHSH Experiment)
+// 51. Bell Inequality (CHSH Experiment — Split Diorama: Entangled Photon Source + Alice/Bob Polarizers + S(θ) Curve!)
 class BellState(var dummy: Int = 0)
 
 val bellChshSpec = object : ExperimentSpec<BellState> {
@@ -490,16 +496,47 @@ val bellChshSpec = object : ExperimentSpec<BellState> {
     override fun step(state: BellState, params: ParamsMap, dt: Double) {}
 
     override fun render(scope: DrawScope, w: Float, h: Float, state: BellState, params: ParamsMap, pal: CanvasPalette) {
-        if (pal.illustrated) scope.drawInstrumentBackdrop(pal, "CHSH BELL ANALYZER") else scope.drawGrid(pal)
-        val padL = 44f; val padB = h - 38f; val pw = w - 68f; val ph = h - 78f
+        val d = scope.dpPx
+        val curDeg = params.num("theta", 22.5)
+        val curRad = Math.toRadians(curDeg)
+        val curS = abs(3 * cos(2 * curRad) - cos(6 * curRad))
+
+        if (pal.illustrated) {
+            scope.drawInstrumentBackdrop(pal, "BELL · CHSH EXPERIMENT")
+            // Top mini-diorama: Entangled BBO crystal source emitting photons to Alice (left) and Bob (right) rotating analyzers!
+            val srcY = h * 0.25f
+            val srcX = w * 0.50f
+            val aX = w * 0.20f; val bX = w * 0.80f
+            val rDial = 18f * d
+            scope.drawDashedLine(Offset(srcX, srcY), Offset(aX + rDial, srcY), pal.primary, 1.8f * d, 5f * d, 4f * d, alreadyScaled = true)
+            scope.drawDashedLine(Offset(srcX, srcY), Offset(bX - rDial, srcY), pal.secondary, 1.8f * d, 5f * d, 4f * d, alreadyScaled = true)
+            // Crystal source diamond
+            scope.drawShadedBall(Offset(srcX, srcY), 10f * d, pal.amber, alreadyScaled = true)
+            // Alice & Bob rotating polarizer dials
+            listOf(Triple(aX, pal.primary, "A"), Triple(bX, pal.secondary, "B")).forEach { (dx, col, name) ->
+                scope.drawCircle(SceneMaterials.glassTint(pal.isDark), rDial, Offset(dx, srcY))
+                scope.drawCircle(col, rDial, Offset(dx, srcY), style = Stroke(2f * d))
+                val ang = if (name == "A") -curRad else curRad
+                scope.drawLine(col, Offset(dx - (cos(ang) * rDial * 0.75).toFloat(), srcY - (sin(ang) * rDial * 0.75).toFloat()), Offset(dx + (cos(ang) * rDial * 0.75).toFloat(), srcY + (sin(ang) * rDial * 0.75).toFloat()), 2.4f * d)
+                scope.drawLabel(name, dx, srcY - rDial - 5f * d, col, 10f * d, Paint.Align.CENTER, mono = true, alreadyScaled = true)
+            }
+        } else {
+            scope.drawGrid(pal)
+        }
+
+        val padL = 32f * d
+        val topPlot = if (pal.illustrated) h * 0.45f else 24f * d
+        val padB = h - 26f * d
+        val pw = w - 50f * d
+        val ph = (padB - topPlot).coerceAtLeast(40f * d)
         val yBound = padB - (2.0 / 3.0 * ph).toFloat()
 
         if (pal.illustrated) {
-            // Shaded quantum violation zone above S = 2
-            scope.drawRect(pal.primary.copy(alpha = 0.12f), Offset(padL, 38f), Size(pw, (yBound - 38f).coerceAtLeast(0f)))
+            scope.drawRect(pal.primary.copy(alpha = 0.14f), Offset(padL, topPlot), Size(pw, (yBound - topPlot).coerceAtLeast(0f)))
         }
-        scope.drawDashedLine(Offset(padL, yBound), Offset(padL + pw, yBound), pal.red, 2f)
-        scope.drawLabel("Klasik Sınır S = 2", padL + 8f, yBound - 8f, pal.red, 19f)
+        scope.drawSchematicAxes(pal, padL, padB, padL + pw, topPlot, "θ (°)", "S")
+        scope.drawDashedLine(Offset(padL, yBound), Offset(padL + pw, yBound), pal.red, 1.8f * d, 5f * d, 4f * d, alreadyScaled = true)
+        scope.drawCanvasTag("Klasik Sınır S = 2", padL + pw - 4f * d, yBound - 10f * d, pal.red, pal, Paint.Align.RIGHT)
 
         val path = Path()
         for (i in 0..90) {
@@ -509,13 +546,12 @@ val bellChshSpec = object : ExperimentSpec<BellState> {
             val y = padB - ((s / 3.0) * ph).toFloat()
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
-        scope.drawPath(path, pal.primary, style = Stroke(2.8f))
+        scope.drawPath(path, pal.primary, style = Stroke(2.5f * d))
 
-        val curDeg = params.num("theta", 22.5)
-        val curS = abs(3 * cos(2 * Math.toRadians(curDeg)) - cos(6 * Math.toRadians(curDeg)))
         val cx = padL + (curDeg / 90.0 * pw).toFloat()
         val cy = padB - ((curS / 3.0) * ph).toFloat()
-        if (pal.illustrated) scope.drawShadedBall(Offset(cx, cy), 8.5f, pal.secondary) else scope.drawCircle(pal.secondary, 8f, Offset(cx, cy))
+        if (pal.illustrated) scope.drawShadedBall(Offset(cx, cy), 7f * d, pal.secondary, alreadyScaled = true)
+        else scope.drawCircle(pal.secondary, 6.5f * d, Offset(cx, cy))
     }
 
     override fun getReadouts(state: BellState, params: ParamsMap): List<ReadoutItem> {
