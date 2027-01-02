@@ -34,14 +34,39 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-            printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > release-keystore.jks
-            {
-              printf 'storeFile=%s\n' 'release-keystore.jks'
-              printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
-              printf 'keyAlias=%s\n' "$KEY_ALIAS"
-              printf 'keyPassword=%s\n' "$KEY_PASSWORD"
-            } > key.properties
+            if python3 - <<'PY'
+          import base64, os, re, sys
+          raw = os.environ.get("KEYSTORE_BASE64", "")
+          # Strip BOM, PEM/certutil headers/footers, quotes, and all whitespace
+          lines = [l for l in raw.splitlines() if not l.strip().startswith("-----")]
+          cleaned = re.sub(r'[^A-Za-z0-9+/=_-]', '', ''.join(lines)).replace('-', '+').replace('_', '/')
+          if not cleaned:
+              sys.exit(1)
+          cleaned += '=' * ((4 - len(cleaned) % 4) % 4)
+          data = base64.b64decode(cleaned, validate=False)
+          if len(data) < 32:
+              sys.exit(1)
+          open("release-keystore.jks", "wb").write(data)
+          PY
+            then
+              if keytool -list -keystore release-keystore.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+                echo "enabled=true" >> "$GITHUB_OUTPUT"
+                {
+                  printf 'storeFile=%s\n' 'release-keystore.jks'
+                  printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+                  printf 'keyAlias=%s\n' "$KEY_ALIAS"
+                  printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+                } > key.properties
+              else
+                echo "::warning::KEYSTORE_BASE64 decoded, but keytool could not open keystore with KEYSTORE_PASSWORD/KEY_ALIAS. Falling back to debug APK."
+                rm -f release-keystore.jks
+                echo "enabled=false" >> "$GITHUB_OUTPUT"
+              fi
+            else
+              echo "::warning::KEYSTORE_BASE64 secret is not valid base64 JKS data. Falling back to debug APK."
+              rm -f release-keystore.jks
+              echo "enabled=false" >> "$GITHUB_OUTPUT"
+            fi
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
